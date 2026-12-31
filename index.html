@@ -175,7 +175,7 @@
 <div id="ui">
   <div id="bubble">もすを よんでるもす</div>
   <div id="hint">ドラッグで みまわす ・ もすを タップで なでる ・ VRは左スティックで歩く</div>
-  <div id="trialBadge">コード景色・試作版 v2</div>
+  <div id="trialBadge">コード景色・試作版 v3</div>
 
   <div id="sizePanel">
     <div class="row"><label for="sizeRange">おおきさ</label><span id="sizeLabel">て のひら・15cm</span></div>
@@ -233,6 +233,8 @@
       <button class="act" id="gambleBtn" type="button">くろしろ</button>
       <button class="act" id="reliefBtn" type="button">100コイン</button>
       <button class="act" id="roomBtn" type="button">おへや</button>
+      <button class="act" id="roomCallBtn" type="button">へやによぶ</button>
+      <button class="act" id="signBtn" type="button">かんばん</button>
     </div>
     <div class="group">
       <button class="mode" id="vrBtn" type="button">
@@ -1063,7 +1065,15 @@ var updateCodeScenery = (function () {
     }
   })();
 
-  // 木の看板（VRの操作）
+  // 木の看板（VRの操作）。オン・オフできるようグループで持つ
+  var signGroup = new THREE.Group();
+  var signOn = true;
+  var toggleSign = function () {
+    signOn = !signOn;
+    signGroup.visible = signOn;
+    if (typeof say === "function") say(signOn ? ["かんばんを 出したもす"] : ["かんばんを しまったもす"]);
+    if (typeof sndMenu === "function") sndMenu();
+  };
   (function () {
     var c = document.createElement("canvas");
     c.width = 512; c.height = 320;
@@ -1090,7 +1100,8 @@ var updateCodeScenery = (function () {
     var post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.52, 10), mat(0x7a5636, 1));
     post.position.set(0.6, 0.26, -1.3);
     post.castShadow = true;
-    env.add(board); env.add(post);
+    signGroup.add(board); signGroup.add(post);
+    env.add(signGroup);
   })();
 
   /* ---------- もす ---------- */
@@ -2735,6 +2746,29 @@ function buildCodeMosu() {
       vel.y -= 5.5 * h;
       mesh.position.addScaledVector(vel, h);
       var px = mesh.position.x, py = mesh.position.y, pz = mesh.position.z;
+      // 切り株: 上面に乗る／側面で跳ね返る
+      {
+        var sdx = px - STUMP.x, sdz = pz - STUMP.z;
+        var sd2 = sdx * sdx + sdz * sdz;
+        var topR = 0.21 + 0.025;
+        if (sd2 < topR * topR && py <= STUMP.y + 0.025 && py > STUMP.y - 0.09 && vel.y <= 0) {
+          mesh.position.y = STUMP.y + 0.025;
+          vel.y = Math.abs(vel.y) > 0.8 ? -vel.y * 0.38 : 0;
+          vel.x *= 0.7; vel.z *= 0.7;
+          if (vel.length() < 0.32) { landed = true; break; }
+          py = mesh.position.y;
+        } else if (py < STUMP.y && py > -0.05) {
+          var sideR = 0.27 - 0.06 * clamp(py / STUMP.y, 0, 1) + 0.025;
+          if (sd2 < sideR * sideR && sd2 > 1e-8) {
+            var sd = Math.sqrt(sd2), snx = sdx / sd, snz = sdz / sd;
+            mesh.position.x = STUMP.x + snx * sideR;
+            mesh.position.z = STUMP.z + snz * sideR;
+            var svn = vel.x * snx + vel.z * snz;
+            if (svn < 0) { vel.x -= 1.55 * svn * snx; vel.z -= 1.55 * svn * snz; vel.y *= 0.85; }
+            px = mesh.position.x; pz = mesh.position.z;
+          }
+        }
+      }
       // 木: 幹（円柱）と枝葉（球）
       for (var ti = 0; ti < treeColliders.length; ti++) {
         var tr = treeColliders[ti];
@@ -2967,75 +3001,118 @@ function buildCodeMosu() {
     return null;
   }
   function buildVirtualHand(h) {
-    // VRで見える仮想の手。CC0ローポリ素材の作風を参考に手続き生成（外部モデルなし・軽量）。
-    // MRでは現実の手が見えるので隠す。親指は上向き・左右鏡像を維持。
-    var g = new THREE.Group();
-    var nailMat = new THREE.MeshStandardMaterial({ color: 0xffe9dc, roughness: 0.45 });
-    var shadeMat = new THREE.MeshStandardMaterial({ color: 0xecc9a0, roughness: 0.9 });
-    // 手のひら（甲を丸く、指の付け根にふくらみ）
-    var palm = ball(0.038, gloveMat, 1.08, 0.44, 1.45);
-    palm.position.set(0, -0.012, 0.01);
+    // 仮想の手 v3: ほかのAIと相談し白紙から作り直し。
+    // リアルな5本指ではなく「指3本＋親指」のぽってり白手袋風。
+    // 手ローカル座標: 原点=手首、指先=-Z、手の甲=+Y、右手の親指側=-X（単位はmに換算）。
+    // gripSpaceへは、指先(-Z)→-Y、手の甲(+Y)→右+X/左-X、親指側→-Z で合わせ、
+    // 手ローカル(0,-0.025,-0.065)がgrip原点（握りこぶし中心）に来るようずらす。
+    var s = h.handedness === "right" ? 1 : -1;   // 位置x・向きx・開き角に掛ける
+    var glove = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    var cuffM = new THREE.MeshLambertMaterial({ color: 0x8a6544 });
+    var g = new THREE.Group();          // 手ローカル
+    h.fingerJoints = [];
+    h.curlNow = [0, 0, 0, 0];
+
+    // 手のひら: 幅78×厚30×長75mmの角丸（ふっくらした楕円体で代用）、中心(0,0,-40)
+    var palm = new THREE.Mesh(new THREE.SphereGeometry(0.039, 18, 12), glove);
+    palm.scale.set(1, 30 / 78, 75 / 78);
+    palm.position.set(0, 0, -0.04);
     g.add(palm);
-    var heel = ball(0.03, shadeMat, 1.05, 0.5, 1.0);
-    heel.position.set(0, -0.02, 0.045);
-    g.add(heel);
-    // 指4本: 3つの節＋爪。少し丸めて自然に
-    var fingerLen = [0.92, 1.08, 1.0, 0.78];
-    var handSide = h.handedness === "left" ? 1 : -1;  // 親指側の符号
-    for (var f = 0; f < 4; f++) {
-      var fx = handSide * (0.027 - f * 0.018);  // 人差し指が親指側
-      var knuckle = ball(0.0105, gloveMat, 1, 0.85, 1);
-      knuckle.position.set(fx, -0.006, -0.04);
-      g.add(knuckle);
-      var segPos = [[-0.058, -0.009, 1.25], [-0.078, -0.016, 1.7], [-0.09, -0.027, 2.05]];
-      for (var sg = 0; sg < 3; sg++) {
-        var seg = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.0082 - sg * 0.0011, 0.016 * fingerLen[f], 4, 10), gloveMat);
-        seg.position.set(fx, segPos[sg][1], segPos[sg][0] * fingerLen[f]);
-        seg.rotation.x = segPos[sg][2];
-        seg.castShadow = true;
-        g.add(seg);
-      }
-      var nail = ball(0.0062, nailMat, 0.95, 0.4, 1.25);
-      nail.position.set(fx, -0.021, -0.092 * fingerLen[f]);
-      nail.rotation.x = 0.7;
-      g.add(nail);
-    }
-    // 親指: 2節＋爪。上向きで少し前方・内側へ（左右で鏡像）
-    var thumb = new THREE.Group();
-    var side = h.handedness === "left" ? 1 : -1;  // 親指は内側（体の中心側）
-    var thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.02, 4, 10), gloveMat);
-    thumbBase.position.set(0, 0.012, 0);
-    thumbBase.castShadow = true;
-    thumb.add(thumbBase);
-    var thumbTipSeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0088, 0.016, 4, 10), gloveMat);
-    thumbTipSeg.position.set(-side * 0.004, 0.036, -0.004);
-    thumbTipSeg.rotation.set(-0.35, 0, side * 0.22);
-    thumbTipSeg.castShadow = true;
-    thumb.add(thumbTipSeg);
-    var thumbNail = ball(0.0068, nailMat, 0.95, 1.2, 0.4);
-    thumbNail.position.set(-side * 0.007, 0.047, -0.009);
-    thumbNail.rotation.x = -0.4;
-    thumb.add(thumbNail);
-    thumb.position.set(side * 0.032, -0.006, -0.004);
-    thumb.rotation.set(-0.85, side * 0.25, side * 0.55);
-    g.add(thumb);
-    h.thumbMesh = thumb;
-    // 袖口（カフス＋縁取り）
-    var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.055, 16), cuffMat);
-    cuff.position.set(0, -0.016, 0.085);
-    cuff.rotation.x = Math.PI / 2 - 0.15;
-    cuff.castShadow = true;
+    // 袖口: 楕円に潰した円柱 約71×40・長さ28、中心(0,0,+8)
+    var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0355, 0.037, 0.028, 18, 1, true), cuffM);
+    cuff.scale.set(1, 1, 40 / 71);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, 0, 0.008);
     g.add(cuff);
-    var trim = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.005, 8, 20),
-      new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.6 }));
-    trim.position.set(0, -0.012, 0.06);
-    trim.rotation.x = 0.15;
-    g.add(trim);
-    g.position.set(0, -0.018, 0.012);
-    g.rotation.x = 0.22;
-    h.gripObj.add(g);
-    controllerHandGroups.push(g);
+
+    function segment(len, r) {
+      // カプセル長=関節間距離。端の半球を重ねて隙間を防ぐ
+      var m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 3, 10), glove);
+      m.rotation.x = Math.PI / 2;
+      m.position.z = -len / 2;
+      return m;   // 手の影は付けない（軽さ優先）
+    }
+    var D = Math.PI / 180;
+    // 指3本: [付け根x, 付け根z, 長さ1, 長さ2, 休め付け根°, 休め中間°, 握り付け根°, 握り中間°, 種類]
+    var fingers = [
+      [-0.025, -0.073, 0.032, 0.026, 14, 20, 72, 83, "trigger"],  // 人差し指
+      [0,      -0.076, 0.036, 0.028, 20, 26, 77, 86, "grip"],     // 中指
+      [0.025,  -0.069, 0.029, 0.023, 26, 32, 80, 86, "grip"]      // 薬指（小指兼用）
+    ];
+    fingers.forEach(function (fg) {
+      var root = new THREE.Group();
+      root.position.set(s * fg[0], 0, fg[1]);
+      g.add(root);
+      var j1 = new THREE.Group();
+      j1.add(segment(fg[2], 0.0115));
+      root.add(j1);
+      var j2 = new THREE.Group();
+      j2.position.z = -fg[2];
+      j2.add(segment(fg[3], 0.011));
+      j1.add(j2);
+      h.fingerJoints.push({ joints: [j1, j2], kind: fg[8],
+        rest: [fg[4] * D, fg[5] * D], full: [fg[6] * D, fg[7] * D] });
+    });
+
+    // 親指: 付け根は手首寄り・側面・少し手のひら側 (-30,-8,-22)。
+    // 開き→握りで伸びる向きを変える（右手ベクトル、左手はxを鏡像）
+    var thumbRoot = new THREE.Group();
+    thumbRoot.position.set(s * -0.03, -0.008, -0.022);
+    g.add(thumbRoot);
+    var tj1 = new THREE.Group();
+    tj1.add(segment(0.034, 0.0135));
+    thumbRoot.add(tj1);
+    var tj2 = new THREE.Group();
+    tj2.position.z = -0.034;
+    tj2.add(segment(0.027, 0.0125));
+    tj1.add(tj2);
+    function dirQuat(x, y, z) {
+      var v = new THREE.Vector3(s * x, y, z).normalize();
+      return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), v);
+    }
+    h.thumbMesh = thumbRoot;
+    h.fingerJoints.push({ joints: [tj1, tj2], kind: "thumb",
+      rest: [0, 9 * D], full: [0, 52 * D],
+      qOpen: dirQuat(-0.60, -0.25, -0.76),
+      qGrip: dirQuat(-0.36, -0.46, -0.81),
+      root: thumbRoot });
+    thumbRoot.quaternion.copy(h.fingerJoints[3].qOpen);
+
+    // gripSpaceへ合わせる補正（ここ1か所）
+    var wrap = new THREE.Group();
+    var bx = new THREE.Vector3(0, 0, s);        // ローカル+X → grip
+    var by = new THREE.Vector3(s, 0, 0);        // ローカル+Y（手の甲）→ 右+X/左-X
+    var bz = new THREE.Vector3(0, 1, 0);        // ローカル+Z（手首側）→ +Y
+    var mtx = new THREE.Matrix4().makeBasis(bx, by, bz);
+    wrap.quaternion.setFromRotationMatrix(mtx);
+    var anchor = new THREE.Vector3(0, -0.025, -0.065).applyQuaternion(wrap.quaternion);
+    wrap.position.copy(anchor).multiplyScalar(-1);
+    wrap.add(g);
+    h.handGroup = wrap;
+    h.gripObj.add(wrap);
+    controllerHandGroups.push(wrap);
+    updateHandCurl(h, 0.001);
+  }
+  // 指の曲がり: 人差し指=トリガー、中指・薬指=にぎる、親指=にぎる連動。時定数40msで平滑化
+  function updateHandCurl(h, dt) {
+    if (!h.fingerJoints) return;
+    var gp = null;
+    var src = h.rayObj ? h.rayObj.userData.inputSource : null;
+    if (src && src.gamepad) gp = src.gamepad;
+    var trig = gp && gp.buttons[0] ? gp.buttons[0].value : 0;
+    var grip = gp && gp.buttons[1] ? gp.buttons[1].value : 0;
+    var k = 1 - Math.exp(-dt / 0.04);
+    h.fingerJoints.forEach(function (fj, idx) {
+      var target = fj.kind === "trigger" ? trig : grip;
+      h.curlNow[idx] += (target - h.curlNow[idx]) * k;
+      var c = h.curlNow[idx];
+      fj.joints.forEach(function (joint, j) {
+        joint.rotation.x = -(fj.rest[j] + (fj.full[j] - fj.rest[j]) * c);
+      });
+      if (fj.kind === "thumb" && fj.root) {
+        fj.root.quaternion.slerpQuaternions(fj.qOpen, fj.qGrip, c);
+      }
+    });
   }
   function buildJointMeshes(h) {
     var joints = h.handObj.joints;
@@ -3066,11 +3143,16 @@ function buildCodeMosu() {
     dolly.add(hc.gripObj);
     buildVirtualHand(hc);
     hc.rayObj.addEventListener("connected", function (e) {
-      hc.handedness = e.data.handedness || hc.handedness;
-      if (hc.thumbMesh) {
-        var ts = hc.handedness === "left" ? 1 : -1;
-        hc.thumbMesh.position.x = ts * 0.032;
-        hc.thumbMesh.rotation.set(-0.85, ts * 0.25, ts * 0.55);
+      var hn = e.data.handedness || hc.handedness;
+      if (hn !== hc.handedness && hc.handGroup) {
+        // 左右が想定と違ったら、その手用に作り直す（親指の向きを正しく）
+        hc.handedness = hn;
+        hc.gripObj.remove(hc.handGroup);
+        var gi = controllerHandGroups.indexOf(hc.handGroup);
+        if (gi >= 0) controllerHandGroups.splice(gi, 1);
+        buildVirtualHand(hc);
+      } else {
+        hc.handedness = hn;
       }
     });
     hc.rayObj.addEventListener("disconnected", function () {
@@ -3359,7 +3441,9 @@ function buildCodeMosu() {
       ["くろしろ", "2倍勝負", "gamble"],
       ["100コイン", "こまったとき", "relief"],
       ["おへや", "500コイン", "room"],
-      ["かべすけ", "壁を透かす", "wallClear"],
+      ["へやによぶ", "へやで過ごす", "roomCall"],
+      ["かべすけ", "壁と屋根を透かす", "wallClear"],
+      ["かんばん", "看板オン・オフ", "sign"],
       ["すがた", "いま: 2D", "mosuStyle"],
       ["とじる", "メニューを閉じる", "close"]
     ];
@@ -3390,8 +3474,12 @@ function buildCodeMosu() {
               : (typeof roomConfirmUntil !== "undefined" && clockTime < roomConfirmUntil
                 ? "もう一度で買う" : "500コイン"))
             : def[2] === "wallClear"
-              ? (typeof wallClearOn !== "undefined" && wallClearOn ? "いま: 透けてる" : "壁を透かす")
-              : def[1];
+              ? (typeof wallClearOn !== "undefined" && wallClearOn ? "いま: 透けてる" : "壁と屋根を透かす")
+              : def[2] === "roomCall"
+                ? (typeof mosuInRoom !== "undefined" && mosuInRoom ? "もう一度で出す" : "へやで過ごす")
+                : def[2] === "sign"
+                  ? (typeof signOn !== "undefined" && signOn ? "いま: 出てる" : "いま: 消えてる")
+                  : def[1];
         x.fillText(sub, 140, 142);
         tex.needsUpdate = true;
       }
@@ -3482,6 +3570,14 @@ function buildCodeMosu() {
     else if (action === "wallClear") {
       if (typeof toggleWallClear === "function") toggleWallClear();
       refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "sign") {
+      if (typeof toggleSign === "function") toggleSign();
+      refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "roomCall") {
+      closeMenu();
+      if (typeof toggleRoomCall === "function") toggleRoomCall();
     }
     else if (action === "room" && typeof roomOwned !== "undefined" && !roomOwned) {
       // VRの中で買えるよう、確認の間はメニューを閉じない
@@ -4712,6 +4808,7 @@ buildPond();
   var ROOM_PRICE = 500;
   var roomOwned = false, roomVisible = false, roomConfirmUntil = 0;
   var wallClearOn = false, clearWalls = [], roomGrab = null;
+  var mosuInRoom = false;   // 「へやによぶ」で部屋の中で過ごしているか
   try { roomOwned = localStorage.getItem("mosu-vr-room-v1") === "1"; } catch (e) {}
   var roomGroup = new THREE.Group();
   var roomRoof = new THREE.Group();
@@ -4759,15 +4856,24 @@ buildPond();
     window_(-0.3, 0.52, -D / 2 + 0.025, 0);
     window_(0.34, 0.52, -D / 2 + 0.025, 0);
     window_(-W / 2 + 0.025, 0.52, 0.05, Math.PI / 2);
-    // 屋根（大きいときだけ。三角屋根）
-    var roofMat = mat(0xe0784f, 0.9);
+    // 屋根（三角屋根）。かべすけで壁と一緒に透ける
     [-1, 1].forEach(function (sd) {
+      var roofMat = mat(0xe0784f, 0.9);
+      roofMat.transparent = true;
       var slope = new THREE.Mesh(new THREE.BoxGeometry(W + 0.16, 0.035, 0.68), roofMat);
       slope.position.set(0, H + 0.17, sd * 0.26);
       slope.rotation.x = sd * 0.62;
       slope.castShadow = true;
       roomRoof.add(slope);
+      clearWalls.push(slope);
     });
+    var ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, W + 0.18, 10),
+      mat(0xc45f3d, 0.9));
+    ridge.material.transparent = true;
+    ridge.rotation.z = Math.PI / 2;
+    ridge.position.set(0, H + 0.345, 0);
+    roomRoof.add(ridge);
+    clearWalls.push(ridge);
     roomGroup.add(roomRoof);
     // 家具: ベッド
     box(0.52, 0.09, 0.3, 0xa67c52, -0.3, 0.085, -0.28);
@@ -4783,11 +4889,21 @@ buildPond();
     var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.28, 10), mat(0x8a6544, 0.95));
     leg.position.set(0.32, 0.15, 0.08);
     roomGroup.add(leg);
-    [[0.32, 0.38], [0.58, 0.08]].forEach(function (cp) {
-      box(0.16, 0.035, 0.16, 0xa67c52, cp[0], 0.17, cp[1]);
-      box(0.16, 0.2, 0.03, 0xa67c52, cp[0], 0.28, cp[1] + 0.075);
-      box(0.13, 0.15, 0.13, 0x8a6544, cp[0], 0.075, cp[1]);
-    });
+    // 椅子は1つだけ（扉側はなし）。テーブルに向かって座れる向き（背もたれは外側）
+    (function () {
+      var chair = new THREE.Group();
+      function cbox(w, h, d, color, x, y, z) {
+        var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, 0.95));
+        m.position.set(x, y, z);
+        m.castShadow = true; m.receiveShadow = true;
+        chair.add(m);
+      }
+      cbox(0.16, 0.035, 0.16, 0xa67c52, 0, 0.17, 0);        // 座面
+      cbox(0.03, 0.22, 0.16, 0xa67c52, 0.075, 0.29, 0);     // 背もたれ（テーブルと反対側）
+      cbox(0.13, 0.15, 0.13, 0x8a6544, 0, 0.075, 0);        // 脚の台
+      chair.position.set(0.58, 0, 0.08);                    // テーブルの右側、左を向いて座る
+      roomGroup.add(chair);
+    })();
     // ラグ・棚・ランプ・どんぐりかご
     var rug = new THREE.Mesh(new THREE.CircleGeometry(0.3, 26), mat(0x9fd4a8, 1));
     rug.rotation.x = -Math.PI / 2;
@@ -4821,7 +4937,7 @@ buildPond();
     // 大きいときは部屋も大きくなって中に入れる（屋根あり）
     var s = clamp(sizeFactor, 1, 2.8);
     roomGroup.scale.setScalar(s);
-    roomRoof.visible = sizeFactor > 1.6;
+    roomRoof.visible = true;   // 屋根はいつも付ける（透かすのはかべすけ）
   }
   function showRoom() {
     roomVisible = true;
@@ -4838,6 +4954,7 @@ buildPond();
     sndCoin();
   }
   function hideRoom() {
+    mosuInRoom = false;
     roomVisible = false;
     roomGroup.visible = false;
     tripHome(["おへやは", "また こんどもす"]);
@@ -4874,6 +4991,30 @@ buildPond();
     if (roomVisible) hideRoom();
     else showRoom();
   }
+  // へやによぶ: もすが部屋の中で過ごす。もう一度押すと出す
+  function toggleRoomCall() {
+    ensureAudio();
+    if (mosuInRoom) {
+      mosuInRoom = false;
+      tripHome(["おへやから", "でるもす"]);
+      refreshMenuButtons();
+      return;
+    }
+    if (!roomOwned) { toggleRoom(); return; }        // まず買う導線へ
+    if (!roomVisible) showRoom();
+    var inside = new THREE.Vector3(0.05, 0.05, 0.14);
+    roomGroup.localToWorld(inside);
+    startTrip(inside, { place: "ground",
+      onDone: function () {
+        mosuInRoom = true;
+        mosuPlace = "ground";
+        state.hopT = clockTime;
+        refreshMenuButtons();
+      } });
+    say(["おへやで", "すごすもす"]);
+    burstHearts(6);
+    sndCoin();
+  }
   function toggleWallClear() {
     wallClearOn = !wallClearOn;
     clearWalls.forEach(function (w) {
@@ -4881,7 +5022,7 @@ buildPond();
       w.material.depthWrite = !wallClearOn;
       w.castShadow = !wallClearOn;
     });
-    say(wallClearOn ? ["かべが すけたもす"] : ["かべが もどったもす"]);
+    say(wallClearOn ? ["かべと やねが すけたもす"] : ["かべと やねが もどったもす"]);
     sndMenu();
   }
   // 下のトリガー（にぎる）で家を持ち、離した場所（空中でも）に置く
@@ -4891,8 +5032,12 @@ buildPond();
     var hits = raycaster.intersectObject(roomGroup, true);
     var near = h.pos.distanceTo(roomGroup.position) < 0.9 * roomGroup.scale.x + 0.35;
     if ((!hits.length || hits[0].distance > 2.2) && !near) return false;
-    roomGrab = { holder: h, offset: roomGroup.position.clone().sub(h.pos) };
-    say(["おへやを もったもす", "はなすと そこに おくもす"]);
+    var grabDist = hits.length ? hits[0].distance
+      : Math.max(0.4, h.pos.distanceTo(roomGroup.position));
+    var rayPoint = h.rayOrigin.clone().addScaledVector(h.rayDir, grabDist);
+    roomGrab = { holder: h, dist: grabDist,
+      offset: roomGroup.position.clone().sub(rayPoint) };
+    say(["おへやを もったもす", "右スティック前後で 奥・手前、左右で 回るもす"]);
     sndGrab();
     if (h.type === "controller") pulse(h.rayObj);
     return true;
@@ -4910,9 +5055,30 @@ buildPond();
     if (roomGrab) {
       if (!roomGrab.holder.active) roomGrab = null;
       else {
-        roomGroup.position.copy(roomGrab.holder.pos).add(roomGrab.offset);
+        // 右スティック: 前=奥へ、手前=手前へ、左右=回転
+        var rightH = null;
+        holders.forEach(function (hh) {
+          if (hh.type === "controller" && hh.handedness === "right") rightH = hh;
+        });
+        if (rightH) {
+          var ra = stickAxes(gamepadOf(rightH));
+          var sx = deadZone(ra[0]), sy = deadZone(ra[1]);
+          if (sy !== 0) roomGrab.dist = clamp(roomGrab.dist - sy * dt * 1.4, 0.35, 3.5);
+          if (sx !== 0) roomGroup.rotation.y -= sx * dt * 1.7;
+        }
+        // レイの先にそのまま付ける（線と同じ追従。遅らせない）
+        var hh2 = roomGrab.holder;
+        roomGroup.position.copy(hh2.rayOrigin)
+          .addScaledVector(hh2.rayDir, roomGrab.dist)
+          .add(roomGrab.offset);
         roomGroup.position.y = Math.max(roomGroup.position.y, -0.2);
       }
+    }
+    // へやの中で過ごす間は、部屋を動かしても中についてくる
+    if (mosuInRoom && roomVisible && !trip && mosuPlace !== "held" && mosuPlace !== "palm") {
+      tmpV.set(0.05, 0.05, 0.14);
+      roomGroup.localToWorld(tmpV);
+      mosuRoot.position.copy(tmpV);
     }
     if (!roomVisible || !renderer.xr.isPresenting) return;
     // 簡易の当たり判定: 壁（開口部以外）を通り抜けたら押し戻す
@@ -5095,7 +5261,7 @@ buildPond();
         }
       }
     }
-    if (right && !basketLock) {
+    if (right && !basketLock && !(typeof roomGrab !== "undefined" && roomGrab)) {
       var ra = stickAxes(gamepadOf(right));
       var tx = deadZone(ra[0]);
       if (tx !== 0) {
@@ -5202,6 +5368,7 @@ buildPond();
       }
     });
 
+    holders.forEach(function (h) { if (h.type === "controller") updateHandCurl(h, dt); });
     var showVirtual = state.mode === "vr";
     controllerHandGroups.forEach(function (g) { g.visible = showVirtual; });
     jointMeshes.forEach(function (m) { m.visible = showVirtual; });
@@ -5414,6 +5581,8 @@ buildPond();
   document.getElementById("gambleBtn").addEventListener("click", function () { ensureAudio(); startGamble(); });
   document.getElementById("reliefBtn").addEventListener("click", function () { ensureAudio(); reliefCoins(); });
   document.getElementById("roomBtn").addEventListener("click", function () { ensureAudio(); toggleRoom(); });
+  document.getElementById("roomCallBtn").addEventListener("click", function () { ensureAudio(); toggleRoomCall(); });
+  document.getElementById("signBtn").addEventListener("click", function () { ensureAudio(); toggleSign(); });
   document.getElementById("resetBtn").addEventListener("click", function () {
     ensureAudio();
     stopOtherGames("");
