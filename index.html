@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <link rel="icon" href="data:," />
-<title>もすVR（コード景色・試作）</title>
+<title>もすVR（コード景色・試作 v2）</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -108,12 +108,12 @@
   }
   #coinRow { margin-top: 6px; }
   #coinLabel { color: #ffd95e; font-weight: 800; font-size: 13px; }
-  #mosuStyleBtn {
+  #mosuStyleBtn, #resetBtn {
     width: 100%; min-height: 38px; margin-top: 8px; border-radius: 10px;
     background: rgba(255,255,255,.16); color: #f2f8f0;
     font-size: 13px; font-weight: 800; padding: 6px 8px;
   }
-  #mosuStyleBtn:active { background: rgba(255,255,255,.3); }
+  #mosuStyleBtn:active, #resetBtn:active { background: rgba(255,255,255,.3); }
   #gamePanel {
     position: absolute; left: 50%; transform: translateX(-50%);
     bottom: calc(168px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -175,7 +175,7 @@
 <div id="ui">
   <div id="bubble">もすを よんでるもす</div>
   <div id="hint">ドラッグで みまわす ・ もすを タップで なでる ・ VRは左スティックで歩く</div>
-  <div id="trialBadge">コード景色・試作版</div>
+  <div id="trialBadge">コード景色・試作版 v2</div>
 
   <div id="sizePanel">
     <div class="row"><label for="sizeRange">おおきさ</label><span id="sizeLabel">て のひら・15cm</span></div>
@@ -188,7 +188,8 @@
     <div class="row" style="margin-top:6px"><label for="heightRange">たかさ</label><span id="heightLabel">そのまま</span></div>
     <input id="heightRange" type="range" min="-60" max="60" value="0" step="5" aria-label="目線の高さ">
     <div class="row" id="coinRow"><label>コイン</label><span id="coinLabel">100 まい</span></div>
-    <button id="mosuStyleBtn" type="button">もす: 前の姿</button>
+    <button id="mosuStyleBtn" type="button">もす: 2Dの姿</button>
+    <button id="resetBtn" type="button">しょきか</button>
   </div>
 
   <div id="xrPanel">
@@ -340,6 +341,7 @@
   scene.add(env);
 
   // 地面の高さ（既存の歩行・配置と合わせるため、そのまま使う)
+  var treeColliders = [];
   function groundHeight(x, z) {
     var r = Math.sqrt(x * x + z * z);
     var hill = smooth(clamp((r - 7) / 26, 0, 1)) * (1.6 + Math.sin(Math.atan2(z, x) * 3 + 1.2) * 0.9);
@@ -531,6 +533,7 @@ var updateCodeScenery = (function () {
 
   /* ---------- 木の配置(先に決めて、地面の木陰にも使う) ---------- */
   var trees = [];
+  treeColliders = trees;
   function tree(x, z, h, r, hero) {
     if (blocked(x, z, r)) return;
     for (var i = 0; i < trees.length; i++) {
@@ -1072,7 +1075,7 @@ var updateCodeScenery = (function () {
     x.textAlign = "center";
     x.fillText("左スティック：あるく", 256, 58);
     x.fillText("右スティック：むきをかえる", 256, 108);
-    x.fillText("両トリガー：メニュー", 256, 158);
+    x.fillText("左Y・両トリガー：メニュー", 256, 158);
     x.fillText("にぎる：つかむ・どんぐり", 256, 208);
     x.fillText("手でも なでられるもす", 256, 258);
     x.fillText("拍手で よべるもす", 256, 306);
@@ -1631,7 +1634,7 @@ var updateCodeScenery = (function () {
       1
     );
   }
-  var mosuStyle = "previous";   // 初期状態は前の姿
+  var mosuStyle = "flat";   // 初期状態は2Dの姿
   var previousParts = null;
   var codeParts = null;
   var mosuStyleLabels = { previous: "前の姿", code: "コードの姿", flat: "2Dの姿" };
@@ -1857,11 +1860,11 @@ function buildCodeMosu() {
 }
   codeParts = buildCodeMosu();
   codeGroup.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
-  setMosuStyle("previous");
+  setMosuStyle("flat");
   // 3Dモデル（assets/mosu.glb）を読み込む。耳は付け根、腕は肩が回転中心
   (function loadPreviousMosu() {
     function fail() {
-      if (codeParts && mosuStyle === "previous") setMosuStyle("code");
+      /* 読み込み結果で初期表示（2D）は変えない */
       say(["もすが 来られ", "なかったもす"]);
       errBox.style.display = "block";
       errBox.textContent = "もすの3Dモデルを読み込めなかったもす。ページを開き直してほしいもす";
@@ -2336,7 +2339,7 @@ function buildCodeMosu() {
   function updateSupportNote() {
     if (xrState.vr === "確認中" || xrState.ar === "確認中") return;
     // 判定が非対応でもボタンは止めない。押したら実際に試して、理由を画面に出す
-    if (xrState.vr === "対応" && xrState.ar === "対応") setNote("VRは草原、ARはお部屋に切り株ともすが出るもす。左スティックで歩けて、両トリガーでメニューもす");
+    if (xrState.vr === "対応" && xrState.ar === "対応") setNote("VRは草原、ARはお部屋に切り株ともすが出るもす。左スティックで歩けて、左Yでメニューもす");
     else if (xrState.vr === "対応") setNote("VRで草原に入れるもす。VRボタンを押してほしいもす");
     else if (xrState.ar === "対応") setNote("ARでお部屋にもすが出るもす");
     else if (embedded && xrAllowed() === "なし") setNote("埋め込み表示でVR・ARが許可されてないもす。Questブラウザで公開リンクを直接開いて、VRボタンを押してほしいもす");
@@ -2716,6 +2719,85 @@ function buildCodeMosu() {
     var speed = throwVelocity(h, a.vel);
     if (speed >= 0.5) sndThrow();
   }
+  var POND = { x: 2.35, z: -2.35, rx: 1.25, rz: 0.9 };
+
+  /* どんぐりの物理: 地形の高さ・池（沈む）・木（幹と枝葉で跳ね返る） */
+  function inPondArea(x, z) {
+    var dx = (x - POND.x) / POND.rx, dz = (z - POND.z) / POND.rz;
+    return dx * dx + dz * dz < 0.92;
+  }
+  function stepAcorn(mesh, vel, dt) {
+    // 速い投げでも坂や木をすり抜けないよう細かく刻む
+    var steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+    var h = dt / steps;
+    var landed = false, ponded = false;
+    for (var si = 0; si < steps; si++) {
+      vel.y -= 5.5 * h;
+      mesh.position.addScaledVector(vel, h);
+      var px = mesh.position.x, py = mesh.position.y, pz = mesh.position.z;
+      // 木: 幹（円柱）と枝葉（球）
+      for (var ti = 0; ti < treeColliders.length; ti++) {
+        var tr = treeColliders[ti];
+        var dx = px - tr.x, dz = pz - tr.z;
+        var gy = groundHeight(tr.x, tr.z);
+        var trunkR = tr.r * 0.17 + 0.02;
+        var d2 = dx * dx + dz * dz;
+        if (py > gy && py < gy + tr.h && d2 < trunkR * trunkR && d2 > 1e-8) {
+          var d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+          mesh.position.x = tr.x + nx * trunkR;
+          mesh.position.z = tr.z + nz * trunkR;
+          var vn = vel.x * nx + vel.z * nz;
+          if (vn < 0) { vel.x -= 1.55 * vn * nx; vel.z -= 1.55 * vn * nz; vel.y *= 0.85; }
+          px = mesh.position.x; pz = mesh.position.z;
+        }
+        var cy = gy + tr.h + tr.r * 0.55, cr = tr.r * 0.78;
+        var ex = px - tr.x, ey = py - cy, ez = pz - tr.z;
+        var e2 = ex * ex + ey * ey + ez * ez;
+        if (e2 < cr * cr && e2 > 1e-8) {
+          var ed = Math.sqrt(e2);
+          var ux = ex / ed, uy = ey / ed, uz = ez / ed;
+          mesh.position.set(tr.x + ux * cr, cy + uy * cr, tr.z + uz * cr);
+          var evn = vel.x * ux + vel.y * uy + vel.z * uz;
+          if (evn < 0) {
+            vel.x -= 1.5 * evn * ux; vel.y -= 1.5 * evn * uy; vel.z -= 1.5 * evn * uz;
+            vel.multiplyScalar(0.82);
+          }
+          px = mesh.position.x; py = mesh.position.y; pz = mesh.position.z;
+        }
+      }
+      // 池: 当たり判定なしで沈む
+      if (inPondArea(px, pz) && py <= 0.03) {
+        if (!ponded && vel.y < -0.4 && typeof splash === "function") splash(mesh.position);
+        ponded = true;
+        vel.multiplyScalar(Math.max(0, 1 - 6 * h));
+        vel.y = Math.max(vel.y, -0.35);
+        if (py <= -0.1) { landed = true; break; }
+        continue;
+      }
+      // 地形（坂を含む）
+      var floorY = groundHeight(px, pz) + 0.025;
+      if (py <= floorY) {
+        mesh.position.y = floorY;
+        if (Math.abs(vel.y) > 0.7) sndHop();
+        // 坂の傾きに沿って跳ね返る
+        var e = 0.12;
+        var gx = (groundHeight(px + e, pz) - groundHeight(px - e, pz)) / (2 * e);
+        var gz = (groundHeight(px, pz + e) - groundHeight(px, pz - e)) / (2 * e);
+        var inv = 1 / Math.sqrt(gx * gx + 1 + gz * gz);
+        var nnx = -gx * inv, nny = inv, nnz = -gz * inv;
+        var vnn = vel.x * nnx + vel.y * nny + vel.z * nnz;
+        if (vnn < 0) {
+          vel.x -= 1.38 * vnn * nnx;
+          vel.y -= 1.38 * vnn * nny;
+          vel.z -= 1.38 * vnn * nnz;
+          vel.x *= 0.72; vel.z *= 0.72;
+        }
+        if (vel.length() < 0.32) { landed = true; break; }
+      }
+    }
+    mesh.rotation.x += dt * 7;
+    return ponded ? "pond" : (landed ? "ground" : null);
+  }
   function updateExtraAcorns(dt, t) {
     extraAcorns.forEach(function (a) {
       if (a.mode === "hand" && a.holder) {
@@ -2728,18 +2810,11 @@ function buildCodeMosu() {
           a.mesh.rotation.y += dt * 1.5;
         }
       } else if (a.mode === "flying") {
-        a.vel.y -= 5.5 * dt;
-        a.mesh.position.addScaledVector(a.vel, dt);
-        a.mesh.rotation.x += dt * 7;
-        if (a.mesh.position.y <= 0.025) {
-          a.mesh.position.y = 0.025;
-          if (Math.abs(a.vel.y) > 0.7) sndHop();
-          a.vel.y *= -0.38;
-          a.vel.x *= 0.55;
-          a.vel.z *= 0.55;
-          if (a.vel.length() < 0.32) {
-            a.mode = "ground"; a.restAt = t; a.mesh.rotation.x = 0.4;
-          }
+        var res = stepAcorn(a.mesh, a.vel, dt);
+        if (res === "pond") {
+          a.mode = "ground"; a.restAt = t - 5.4; a.mesh.rotation.x = 0.4;
+        } else if (res === "ground") {
+          a.mode = "ground"; a.restAt = t; a.mesh.rotation.x = 0.4;
         }
         if (t - a.usedAt > 12 || a.mesh.position.length() > 40) recycleExtraAcorn(a);
       } else if (a.mode === "ground") {
@@ -2906,8 +2981,9 @@ function buildCodeMosu() {
     g.add(heel);
     // 指4本: 3つの節＋爪。少し丸めて自然に
     var fingerLen = [0.92, 1.08, 1.0, 0.78];
+    var handSide = h.handedness === "left" ? 1 : -1;  // 親指側の符号
     for (var f = 0; f < 4; f++) {
-      var fx = -0.027 + f * 0.018;
+      var fx = handSide * (0.027 - f * 0.018);  // 人差し指が親指側
       var knuckle = ball(0.0105, gloveMat, 1, 0.85, 1);
       knuckle.position.set(fx, -0.006, -0.04);
       g.add(knuckle);
@@ -2927,7 +3003,7 @@ function buildCodeMosu() {
     }
     // 親指: 2節＋爪。上向きで少し前方・内側へ（左右で鏡像）
     var thumb = new THREE.Group();
-    var side = h.handedness === "left" ? -1 : 1;
+    var side = h.handedness === "left" ? 1 : -1;  // 親指は内側（体の中心側）
     var thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.02, 4, 10), gloveMat);
     thumbBase.position.set(0, 0.012, 0);
     thumbBase.castShadow = true;
@@ -2941,8 +3017,8 @@ function buildCodeMosu() {
     thumbNail.position.set(-side * 0.007, 0.047, -0.009);
     thumbNail.rotation.x = -0.4;
     thumb.add(thumbNail);
-    thumb.position.set(side * 0.033, 0.002, -0.018);
-    thumb.rotation.set(-0.5, 0, side * 0.38);
+    thumb.position.set(side * 0.032, -0.006, -0.004);
+    thumb.rotation.set(-0.85, side * 0.25, side * 0.55);
     g.add(thumb);
     h.thumbMesh = thumb;
     // 袖口（カフス＋縁取り）
@@ -2992,8 +3068,9 @@ function buildCodeMosu() {
     hc.rayObj.addEventListener("connected", function (e) {
       hc.handedness = e.data.handedness || hc.handedness;
       if (hc.thumbMesh) {
-        hc.thumbMesh.position.x = hc.handedness === "left" ? -0.033 : 0.033;
-        hc.thumbMesh.rotation.z = hc.handedness === "left" ? -0.38 : 0.38;
+        var ts = hc.handedness === "left" ? 1 : -1;
+        hc.thumbMesh.position.x = ts * 0.032;
+        hc.thumbMesh.rotation.set(-0.85, ts * 0.25, ts * 0.55);
       }
     });
     hc.rayObj.addEventListener("disconnected", function () {
@@ -3027,6 +3104,7 @@ function buildCodeMosu() {
   }
   function grabOrAcorn(h) {
     if (menuOpen) return;
+    if (typeof tryGrabRoom === "function" && tryGrabRoom(h)) return;
     if (typeof gameGrab === "function" && gameGrab(h)) return;
     if (holderNearMosu(h) && mosuPlace !== "trip") grabMosu(h);
     else pendingPinch = { holder: h, at: clockTime + 0.22 };
@@ -3056,6 +3134,7 @@ function buildCodeMosu() {
     if (h.type === "controller") pulse(h.rayObj);
   }
   function releaseHolder(h) {
+    if (typeof releaseRoom === "function" && releaseRoom(h)) return;
     if (typeof gameRelease === "function" && gameRelease(h)) return;
     if (heldHolder === h && mosuPlace === "held") {
       heldHolder = null;
@@ -3280,7 +3359,8 @@ function buildCodeMosu() {
       ["くろしろ", "2倍勝負", "gamble"],
       ["100コイン", "こまったとき", "relief"],
       ["おへや", "500コイン", "room"],
-      ["すがた", "いま: 前の姿", "mosuStyle"],
+      ["かべすけ", "壁を透かす", "wallClear"],
+      ["すがた", "いま: 2D", "mosuStyle"],
       ["とじる", "メニューを閉じる", "close"]
     ];
     defs.forEach(function (def, idx) {
@@ -3305,7 +3385,13 @@ function buildCodeMosu() {
         x.font = "700 33px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
         var sub = def[2] === "mosuStyle"
           ? "いま: " + (mosuStyle === "previous" ? "前の姿" : (mosuStyle === "code" ? "コード" : "2D"))
-          : def[1];
+          : def[2] === "room"
+            ? (typeof roomOwned !== "undefined" && roomOwned ? "出し入れする"
+              : (typeof roomConfirmUntil !== "undefined" && clockTime < roomConfirmUntil
+                ? "もう一度で買う" : "500コイン"))
+            : def[2] === "wallClear"
+              ? (typeof wallClearOn !== "undefined" && wallClearOn ? "いま: 透けてる" : "壁を透かす")
+              : def[1];
         x.fillText(sub, 140, 142);
         tex.needsUpdate = true;
       }
@@ -3323,6 +3409,10 @@ function buildCodeMosu() {
     menuGroup.visible = false;
     scene.add(menuGroup);
     updateMenuHeader();
+  }
+  function refreshMenuButtons() {
+    if (typeof menuButtons === "undefined" || !menuButtons) return;
+    menuButtons.forEach(function (b) { if (b.userData.redraw) b.userData.redraw(); });
   }
   function refreshMosuStyleMenuButton() {
     if (typeof menuButtons === "undefined" || !menuButtons) return;
@@ -3352,14 +3442,15 @@ function buildCodeMosu() {
     var cp = new THREE.Vector3(), cd = new THREE.Vector3();
     camera.getWorldPosition(cp);
     camera.getWorldDirection(cd);
-    menuGroup.position.copy(cp).addScaledVector(cd, 0.58);
-    menuGroup.position.y = clamp(menuGroup.position.y, cp.y - 0.35, cp.y + 0.15);
+    menuGroup.position.copy(cp).addScaledVector(cd, 0.95);
+    menuGroup.position.y = cp.y - 0.22;   // 目線より10〜15度下
+    menuGroup.scale.setScalar(1.3);
     menuGroup.lookAt(cp);
     menuGroup.visible = true;
     menuOpen = true;
     menuTouchCooldownUntil = clockTime + 0.6;   // 開いた直後の手で誤爆しない
     holders.forEach(function (h) { h.menuTouchArmed = true; });
-    refreshMosuStyleMenuButton();
+    refreshMenuButtons();
     updateMenuHeader();
     say(["メニューもす"]);
     sndMenu();
@@ -3388,6 +3479,15 @@ function buildCodeMosu() {
       say(v === 100 ? LINES.palm[0] : (v > 100 ? LINES.big[0] : LINES.small[0]));
     }
     else if (action === "mosuStyle") { toggleMosuStyle(); updateMenuHeader(); }
+    else if (action === "wallClear") {
+      if (typeof toggleWallClear === "function") toggleWallClear();
+      refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "room" && typeof roomOwned !== "undefined" && !roomOwned) {
+      // VRの中で買えるよう、確認の間はメニューを閉じない
+      toggleRoom();
+      refreshMenuButtons(); updateMenuHeader();
+    }
     else if (action === "close") closeMenu();
     else {
       closeMenu();
@@ -3520,7 +3620,6 @@ function buildCodeMosu() {
   }
 
   /* ----- 池 ----- */
-  var POND = { x: 2.35, z: -2.35, rx: 1.25, rz: 0.9 };
   var pondWater = null;
 /* ===== もすVR: コードだけで描く池 ===== */
 var pondGroup;            // 二重生成を防ぐため初期値は入れない
@@ -3643,8 +3742,6 @@ function pondSurface() {
       // 空の映り込み風の明るいにじみ
       '  float sky = 1.0 - smoothstep(0.1, 0.75, length((w - vec2(-0.2, 0.38)) * vec2(0.8, 1.6)));',
       '  col = mix(col, vec3(0.55, 0.80, 0.93), sky * 0.3);',
-      '  float rip = ripple(w, vec2(0.28, -0.12), 0.0) + 0.7 * ripple(w, vec2(-0.45, 0.22), 2.4);',
-      '  col = mix(col, vec3(0.70, 0.94, 0.92), min(rip, 1.0) * 0.34);',
       // 明るい筋と斑点（少しだけ揺れる。点滅はしない）
       '  vec2 s = w + vec2(0.012 * sin(t * 0.45), 0.008 * sin(t * 0.6 + 1.0));',
       '  float li = glint(s, vec2(-0.36, 0.42), vec2(0.27, 0.036));',
@@ -4086,14 +4183,14 @@ buildPond();
       basketGroup.add(d.vessel);
       // ラベルは籠よりずっと上へ（籠が隠れないように）
       var label = makeTextSign(0.46, 0.17);
-      label.position.set(0, 1.02, d.z);
+      label.position.set(0.52, 0.62, d.z);
       label.userData.setText([d.label]);
       basketGroup.add(label);
       basketLabels.push(label);
       basketVessels.push({ obj: d.vessel, coin: d.coin, gold: di === 2, label: label,
         pos: new THREE.Vector3() });
     });
-    basketSign.position.set(0, 1.42, -0.4);
+    basketSign.position.set(0.85, 0.95, -0.4);
     basketGroup.add(basketSign);
     basketGroup.visible = false;
     scene.add(basketGroup);
@@ -4171,7 +4268,7 @@ buildPond();
         if (v.gold) {
           var gx = basketGame.active ? Math.sin(t * 1.35) * 0.55 : 0;
           v.obj.position.x = gx;
-          if (v.label) v.label.position.x = gx;
+          if (v.label) v.label.position.x = gx + 0.52;
         }
       });
       refreshBasketVesselPos();
@@ -4614,6 +4711,7 @@ buildPond();
   /* ----- おへや（500コインのドールハウス） ----- */
   var ROOM_PRICE = 500;
   var roomOwned = false, roomVisible = false, roomConfirmUntil = 0;
+  var wallClearOn = false, clearWalls = [], roomGrab = null;
   try { roomOwned = localStorage.getItem("mosu-vr-room-v1") === "1"; } catch (e) {}
   var roomGroup = new THREE.Group();
   var roomRoof = new THREE.Group();
@@ -4632,12 +4730,16 @@ buildPond();
     // 壁: 後ろ・左右（白い箱）。前は開口部つき
     box(W, H, T, 0xfff6e8, 0, H / 2, -D / 2);
     box(T, H, D, 0xfff1de, -W / 2, H / 2, 0);
-    box(T, H, D, 0xfff1de, W / 2, H / 2, 0);
+    clearWalls.push(box(T, H, D, 0xfff1de, W / 2, H / 2, 0));   // 窓のない右壁
     var openW = 0.42;
     var sideW = (W - openW) / 2;
-    box(sideW, H, T, 0xfff6e8, -(openW / 2 + sideW / 2), H / 2, D / 2);
-    box(sideW, H, T, 0xfff6e8, (openW / 2 + sideW / 2), H / 2, D / 2);
-    box(openW, H - 0.62, T, 0xfff6e8, 0, 0.62 + (H - 0.62) / 2, D / 2);   // 開口部の上
+    clearWalls.push(box(sideW, H, T, 0xfff6e8, -(openW / 2 + sideW / 2), H / 2, D / 2));
+    clearWalls.push(box(sideW, H, T, 0xfff6e8, (openW / 2 + sideW / 2), H / 2, D / 2));
+    clearWalls.push(box(openW, H - 0.62, T, 0xfff6e8, 0, 0.62 + (H - 0.62) / 2, D / 2));
+    clearWalls.forEach(function (w) {
+      w.material = w.material.clone();
+      w.material.transparent = true;
+    });
     // 窓（後ろ壁と左壁）
     function window_(x, y, z, ry) {
       var g = new THREE.Group();
@@ -4725,9 +4827,8 @@ buildPond();
     roomVisible = true;
     updateRoomScale();
     roomGroup.visible = true;
-    var inside = new THREE.Vector3(0.02, 0.05 * roomGroup.scale.x, 0.05);
-    roomGroup.localToWorld(inside);
-    inside.y = 0.05 * roomGroup.scale.x;
+    var inside = new THREE.Vector3(0.02, 0.05, 0.05);
+    roomGroup.localToWorld(inside);   // 空中に置いてあっても、その高さへ入る
     startTrip(inside, { place: "ground",
       onDone: function () { mosuPlace = "ground"; state.hopT = clockTime;
         camera.getWorldPosition(tmpV); faceToward(tmpV); } });
@@ -4758,21 +4859,61 @@ buildPond();
         roomOwned = true;
         try { localStorage.setItem("mosu-vr-room-v1", "1"); } catch (e) {}
         hideGamePanel();
+        if (typeof closeMenu === "function") closeMenu();
         say(["かったもす！", "500コインで おへやもす"]);
         showRoom();
         return;
       }
-      roomConfirmUntil = clockTime + 9;
+      roomConfirmUntil = clockTime + 30;
       say(["500コインで おへやを", "かうもす？", "もういちど おへやを おしてほしいもす"]);
       showGamePanel("おへやを 500コインで買う？（いま " + coins + "まい）",
-        [["かう", function () { roomConfirmUntil = clockTime + 9; toggleRoom(); }],
+        [["かう", function () { roomConfirmUntil = clockTime + 30; toggleRoom(); }],
          ["やめる", hideGamePanel]]);
       return;
     }
     if (roomVisible) hideRoom();
     else showRoom();
   }
+  function toggleWallClear() {
+    wallClearOn = !wallClearOn;
+    clearWalls.forEach(function (w) {
+      w.material.opacity = wallClearOn ? 0.16 : 1;
+      w.material.depthWrite = !wallClearOn;
+      w.castShadow = !wallClearOn;
+    });
+    say(wallClearOn ? ["かべが すけたもす"] : ["かべが もどったもす"]);
+    sndMenu();
+  }
+  // 下のトリガー（にぎる）で家を持ち、離した場所（空中でも）に置く
+  function tryGrabRoom(h) {
+    if (!roomVisible || roomGrab) return false;
+    raycaster.set(h.rayOrigin, h.rayDir);
+    var hits = raycaster.intersectObject(roomGroup, true);
+    var near = h.pos.distanceTo(roomGroup.position) < 0.9 * roomGroup.scale.x + 0.35;
+    if ((!hits.length || hits[0].distance > 2.2) && !near) return false;
+    roomGrab = { holder: h, offset: roomGroup.position.clone().sub(h.pos) };
+    say(["おへやを もったもす", "はなすと そこに おくもす"]);
+    sndGrab();
+    if (h.type === "controller") pulse(h.rayObj);
+    return true;
+  }
+  function releaseRoom(h) {
+    if (roomGrab && roomGrab.holder === h) {
+      roomGrab = null;
+      say(["ここに おいたもす"]);
+      sndHop();
+      return true;
+    }
+    return false;
+  }
   function updateRoom(dt, t) {
+    if (roomGrab) {
+      if (!roomGrab.holder.active) roomGrab = null;
+      else {
+        roomGroup.position.copy(roomGrab.holder.pos).add(roomGrab.offset);
+        roomGroup.position.y = Math.max(roomGroup.position.y, -0.2);
+      }
+    }
     if (!roomVisible || !renderer.xr.isPresenting) return;
     // 簡易の当たり判定: 壁（開口部以外）を通り抜けたら押し戻す
     camera.getWorldPosition(tmpV);
@@ -4903,9 +5044,11 @@ buildPond();
       if (h.handedness === "right") { right = h; trigR = !!(gp.buttons[0] && gp.buttons[0].pressed); }
       [4, 5].forEach(function (bi) {
         var pressed = !!(gp.buttons[bi] && gp.buttons[bi].pressed);
-        if (pressed && !h.btnWas[bi] && !menuOpen) {
+        if (pressed && !h.btnWas[bi]) {
           ensureAudio();
-          if (bi === 4) pet(); else callMosu();
+          if (bi === 5 && h.handedness === "left") toggleMenu();       // 左Y
+          else if (bi === 5 && h.handedness === "right") { if (menuOpen) closeMenu(); }  // 右B
+          else if (!menuOpen && bi === 4) { if (h.handedness === "left") pet(); else callMosu(); }
         }
         h.btnWas[bi] = pressed;
       });
@@ -5238,20 +5381,14 @@ buildPond();
         say(pick(LINES.acorn));
       }
     } else if (st.mode === "flying") {
-      st.vel.y -= 5.5 * dt;
-      handAcorn.position.addScaledVector(st.vel, dt);
-      handAcorn.rotation.x += dt * 7;
-      if (handAcorn.position.y <= 0.025) {
-        handAcorn.position.y = 0.025;
-        if (Math.abs(st.vel.y) > 0.7) sndHop();
-        st.vel.y *= -0.38;
-        st.vel.x *= 0.55;
-        st.vel.z *= 0.55;
-        if (st.vel.length() < 0.32) {
-          st.mode = "ground";
-          st.restAt = t;
-          handAcorn.rotation.x = 0.4;
-        }
+      var res2 = stepAcorn(handAcorn, st.vel, dt);
+      if (res2 === "pond") {
+        st.mode = "none"; st.holder = null; handAcorn.visible = false;
+        say(["いけに おちちゃったもす"]);
+      } else if (res2 === "ground") {
+        st.mode = "ground";
+        st.restAt = t;
+        handAcorn.rotation.x = 0.4;
       }
     } else if (st.mode === "ground") {
       if ((mosuPlace === "stump" || mosuPlace === "ground") && t - st.restAt > 0.3) startFetch();
@@ -5277,6 +5414,26 @@ buildPond();
   document.getElementById("gambleBtn").addEventListener("click", function () { ensureAudio(); startGamble(); });
   document.getElementById("reliefBtn").addEventListener("click", function () { ensureAudio(); reliefCoins(); });
   document.getElementById("roomBtn").addEventListener("click", function () { ensureAudio(); toggleRoom(); });
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    ensureAudio();
+    stopOtherGames("");
+    clearExtraAcorns();
+    handAcornState.mode = "none"; handAcorn.visible = false;
+    coins = 100; refreshCoins();
+    roomOwned = false; roomVisible = false; roomConfirmUntil = 0;
+    roomGroup.visible = false;
+    roomGroup.position.set(-1.55, 0, -1.5);
+    roomGroup.rotation.y = 0.38;
+    if (wallClearOn) toggleWallClear();
+    try {
+      localStorage.setItem("mosu-vr-coins-v1", "100");
+      localStorage.removeItem("mosu-vr-room-v1");
+    } catch (e) {}
+    sizeRange.value = 100; applySize(100, false);
+    setHeight(0, false);
+    setMosuStyle("flat");
+    tripHome(["しょきか したもす"]);
+  });
   if (heightRange) {
     heightRange.addEventListener("input", function () { setHeight(+heightRange.value, false); });
     heightRange.addEventListener("change", function () { setHeight(+heightRange.value, true); });
