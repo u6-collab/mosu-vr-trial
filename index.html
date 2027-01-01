@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <link rel="icon" href="data:," />
-<title>もすVR（コード景色・試作 v2）</title>
+<title>もすVR（コード景色・試作 v5）</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -175,7 +175,7 @@
 <div id="ui">
   <div id="bubble">もすを よんでるもす</div>
   <div id="hint">ドラッグで みまわす ・ もすを タップで なでる ・ VRは左スティックで歩く</div>
-  <div id="trialBadge">コード景色・試作版 v4</div>
+  <div id="trialBadge">コード景色・試作版 v5</div>
 
   <div id="sizePanel">
     <div class="row"><label for="sizeRange">おおきさ</label><span id="sizeLabel">て のひら・15cm</span></div>
@@ -242,6 +242,10 @@
       <button class="act" id="roomBtn" type="button">おへや</button>
       <button class="act" id="roomCallBtn" type="button">へやによぶ</button>
       <button class="act" id="signBtn" type="button">かんばん</button>
+      <button class="act" id="weatherBtn" type="button">てんき</button>
+      <button class="act" id="sleepBtn" type="button">ねる</button>
+      <button class="act" id="furnShopBtn" type="button">かぐかう</button>
+      <button class="act" id="furnPlaceBtn" type="button">かぐおく</button>
     </div>
     <div class="group">
       <button class="mode" id="vrBtn" type="button">
@@ -3251,6 +3255,7 @@ function buildCodeMosu() {
   }
   function grabOrAcorn(h) {
     if (menuOpen) return;
+    if (typeof tryGrabFurniture === "function" && tryGrabFurniture(h)) return;
     if (typeof tryGrabRoom === "function" && tryGrabRoom(h)) return;
     if (typeof gameGrab === "function" && gameGrab(h)) return;
     if (holderNearMosu(h) && mosuPlace !== "trip") grabMosu(h);
@@ -3281,6 +3286,7 @@ function buildCodeMosu() {
     if (h.type === "controller") pulse(h.rayObj);
   }
   function releaseHolder(h) {
+    if (typeof releaseFurniture === "function" && releaseFurniture(h)) return;
     if (typeof releaseRoom === "function" && releaseRoom(h)) return;
     if (typeof gameRelease === "function" && gameRelease(h)) return;
     if (heldHolder === h && mosuPlace === "held") {
@@ -3473,7 +3479,7 @@ function buildCodeMosu() {
   function buildMenu() {
     menuGroup = new THREE.Group();
     var back = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.56, 1.04),
+      new THREE.PlaneGeometry(0.56, 1.18),
       new THREE.MeshBasicMaterial({ color: 0x17301f, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide })
     );
     back.position.z = -0.004;
@@ -3513,6 +3519,11 @@ function buildCodeMosu() {
       ["てかくど軸", "X 前後", "handAxis"],
       ["てかくど＋", "+5°", "handPlus"],
       ["てかくど−", "-5°", "handMinus"],
+      ["てんき", "はれ", "weather"],
+      ["ねる", "ほしぞらで ねる", "sleep"],
+      ["かぐ", "えらぶ", "furnSelect"],
+      ["かぐかう", "かう", "furnBuy"],
+      ["かぐおく", "はいちモード", "furnPlace"],
       ["とじる", "メニューを閉じる", "close"]
     ];
     defs.forEach(function (def, idx) {
@@ -3549,6 +3560,14 @@ function buildCodeMosu() {
                   ? (handAngleAxis.toUpperCase() + " " + ({ x: "前後", y: "左右", z: "ひねり" })[handAngleAxis] + " " + handAngleDeg[handAngleAxis] + "°")
                   : def[2] === "handPlus" || def[2] === "handMinus"
                     ? handAngleText()
+                    : def[2] === "weather"
+                      ? (typeof weatherLabel === "function" ? weatherLabel() : "はれ")
+                      : def[2] === "sleep"
+                        ? (typeof mosuSleeping !== "undefined" && mosuSleeping ? "おきる" : "ほしぞらで ねる")
+                        : def[2] === "furnSelect" || def[2] === "furnBuy"
+                          ? (typeof furnMenuLabel === "function" ? furnMenuLabel(def[2]) : "かぐ")
+                          : def[2] === "furnPlace"
+                            ? (typeof furnPlaceMode !== "undefined" && furnPlaceMode ? "いま: おいてる" : "はいちモード")
                     : def[2] === "sign"
                   ? (typeof signOn !== "undefined" && signOn ? "いま: 出てる" : "いま: 消えてる")
                   : def[1];
@@ -3560,7 +3579,7 @@ function buildCodeMosu() {
         new THREE.PlaneGeometry(0.152, 0.096),
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
       );
-      btn.position.set(-0.168 + (idx % 3) * 0.168, 0.34 - Math.floor(idx / 3) * 0.108, 0.004);
+      btn.position.set(-0.168 + (idx % 3) * 0.168, 0.36 - Math.floor(idx / 3) * 0.104, 0.004);
       btn.userData.action = def[2];
       btn.userData.redraw = drawBtn;
       menuGroup.add(btn);
@@ -3675,6 +3694,26 @@ function buildCodeMosu() {
       // VRの中で買えるよう、確認の間はメニューを閉じない
       toggleRoom();
       refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "weather") {
+      if (typeof cycleWeather === "function") cycleWeather();
+      refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "sleep") {
+      closeMenu();
+      if (typeof toggleSleep === "function") toggleSleep();
+    }
+    else if (action === "furnSelect") {
+      if (typeof cycleFurniture === "function") cycleFurniture();
+      refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "furnBuy") {
+      if (typeof buySelectedFurniture === "function") buySelectedFurniture();
+      refreshMenuButtons(); updateMenuHeader();
+    }
+    else if (action === "furnPlace") {
+      closeMenu();
+      if (typeof toggleFurnPlaceMode === "function") toggleFurnPlaceMode();
     }
     else if (action === "close") closeMenu();
     else {
@@ -4992,57 +5031,7 @@ buildPond();
     roomRoof.add(ridge);
     clearWalls.push(ridge);
     roomGroup.add(roomRoof);
-    // 家具: ベッド
-    box(0.52, 0.09, 0.3, 0xa67c52, -0.3, 0.085, -0.28);
-    box(0.5, 0.07, 0.28, 0xffffff, -0.3, 0.16, -0.28);
-    box(0.34, 0.045, 0.29, 0xffb7cd, -0.22, 0.2, -0.28);
-    box(0.14, 0.05, 0.2, 0xfff6e8, -0.46, 0.21, -0.28);
-    box(0.04, 0.3, 0.3, 0x8a6544, -0.56, 0.19, -0.28);
-    // テーブルと椅子
-    var tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 20), mat(0xc99a63, 0.9));
-    tableTop.position.set(0.32, 0.3, 0.08);
-    tableTop.castShadow = true;
-    roomGroup.add(tableTop);
-    var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.28, 10), mat(0x8a6544, 0.95));
-    leg.position.set(0.32, 0.15, 0.08);
-    roomGroup.add(leg);
-    // 椅子は1つだけ（扉側はなし）。テーブルに向かって座れる向き（背もたれは外側）
-    (function () {
-      var chair = new THREE.Group();
-      function cbox(w, h, d, color, x, y, z) {
-        var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, 0.95));
-        m.position.set(x, y, z);
-        m.castShadow = true; m.receiveShadow = true;
-        chair.add(m);
-      }
-      cbox(0.16, 0.035, 0.16, 0xa67c52, 0, 0.17, 0);        // 座面
-      cbox(0.03, 0.22, 0.16, 0xa67c52, 0.075, 0.29, 0);     // 背もたれ（テーブルと反対側）
-      cbox(0.13, 0.15, 0.13, 0x8a6544, 0, 0.075, 0);        // 脚の台
-      chair.position.set(0.58, 0, 0.08);                    // テーブルの右側、左を向いて座る
-      roomGroup.add(chair);
-    })();
-    // ラグ・棚・ランプ・どんぐりかご
-    var rug = new THREE.Mesh(new THREE.CircleGeometry(0.3, 26), mat(0x9fd4a8, 1));
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set(0.05, 0.047, 0.12);
-    rug.receiveShadow = true;
-    roomGroup.add(rug);
-    box(0.34, 0.03, 0.12, 0xa67c52, 0.36, 0.55, -0.42);
-    [0xe0784f, 0x5da9d6, 0xf2c14e].forEach(function (c, bi) {
-      box(0.045, 0.13, 0.09, c, 0.26 + bi * 0.06, 0.63, -0.42);
-    });
-    var lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.42, 8), mat(0x8a6544, 0.9));
-    lampPole.position.set(0.5, 0.25, -0.36);
-    roomGroup.add(lampPole);
-    var lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 16, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0xffe3a8, roughness: 0.8, emissive: 0xffc46b,
-        emissiveIntensity: 0.55, side: THREE.DoubleSide }));
-    lampShade.position.set(0.5, 0.5, -0.36);
-    roomGroup.add(lampShade);
-    var miniBasket = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.065, 0.11, 14, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0xc99a63, roughness: 1, side: THREE.DoubleSide }));
-    miniBasket.position.set(-0.45, 0.1, 0.32);
-    roomGroup.add(miniBasket);
+    // 家具は備え付けではなく、購入して配置する（v5の家具セクションで追加）
     roomGroup.position.set(-1.55, 0, -1.5);
     roomGroup.rotation.y = 0.38;
     roomGroup.visible = false;
@@ -5119,13 +5108,15 @@ buildPond();
     }
     if (!roomOwned) { toggleRoom(); return; }        // まず買う導線へ
     if (!roomVisible) showRoom();
-    var inside = new THREE.Vector3(0.05, 0.05, 0.14);
+    if (typeof chooseRoomSpot === "function") chooseRoomSpot();
+    var inside = (typeof roomSpotLocal === "function" ? roomSpotLocal() : new THREE.Vector3(0.05, 0.05, 0.14));
     roomGroup.localToWorld(inside);
     startTrip(inside, { place: "ground",
       onDone: function () {
         mosuInRoom = true;
         mosuPlace = "ground";
         state.hopT = clockTime;
+        if (typeof applyRoomSpotPose === "function") applyRoomSpotPose();
         refreshMenuButtons();
       } });
     say(pick(LINES.roomIdle));
@@ -5196,8 +5187,10 @@ buildPond();
       }
     }
     // へやの中で過ごす間は、部屋を動かしても中についてくる
-    if (mosuInRoom && roomVisible && !trip && mosuPlace !== "held" && mosuPlace !== "palm") {
-      tmpV.set(0.05, 0.05, 0.14);
+    if (mosuInRoom && roomVisible && !trip && mosuPlace !== "held" && mosuPlace !== "palm" &&
+        !(typeof mosuSleeping !== "undefined" && mosuSleeping)) {
+      if (typeof roomSpotLocal === "function") tmpV.copy(roomSpotLocal());
+      else tmpV.set(0.05, 0.05, 0.14);
       roomGroup.localToWorld(tmpV);
       mosuRoot.position.copy(tmpV);
     }
@@ -5224,6 +5217,764 @@ buildPond();
     }
   }
 
+  /* ----- v5: 家具の購入・配置 / 天気 / 星空で寝る ----- */
+  var FURNITURE = [
+    { id: "chair", name: "いす", price: 50, def: { x: 0.42, z: 0.08, ry: 0 } },
+    { id: "table", name: "テーブル", price: 80, def: { x: 0.16, z: 0.08, ry: 0 } },
+    { id: "bed", name: "ベッド", price: 150, def: { x: -0.28, z: -0.28, ry: 0 } },
+    { id: "shelf", name: "ほんだな", price: 120, def: { x: 0.38, z: -0.36, ry: 0 } },
+    { id: "lamp", name: "ランプ", price: 60, def: { x: -0.5, z: 0.32, ry: 0 } },
+    { id: "plush", name: "ぬいぐるみ", price: 70, def: { x: -0.02, z: 0.34, ry: 0.4 } },
+    { id: "rug", name: "ラグ", price: 40, def: { x: 0.05, z: 0.12, ry: 0 } },
+    { id: "basket", name: "どんぐりかご", price: 30, def: { x: -0.46, z: 0.02, ry: 0 } }
+  ];
+  var furnOwned = {}, furnPos = {}, furnGroups = {};
+  var furnSelected = 0, furnPlaceMode = false, furnGrab = null;
+  var roomSpot = "floor", roomVisitCount = 0;
+  var weather = "sunny";           // sunny / rain / snow
+  var mosuSleeping = false, mosuLyingAmt = 0;
+  var sleepPrevRoomVisible = false;
+
+  function fbox(parent, w, h, d, color, x, y, z) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, 0.95));
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  function fcyl(parent, r1, r2, h, color, x, y, z, seg) {
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg || 14), mat(color, 0.95));
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  function fsphere(parent, r, color, x, y, z, sx, sy, sz) {
+    var m = ball(r, mat(color, 0.95), sx || 1, sy || 1, sz || 1);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+  function buildFurnitureMesh(id) {
+    var g = new THREE.Group();
+    if (id === "chair") {
+      fbox(g, 0.16, 0.035, 0.16, 0xa67c52, 0, 0.17, 0);
+      fbox(g, 0.03, 0.22, 0.16, 0xa67c52, 0.075, 0.29, 0);
+      fbox(g, 0.13, 0.15, 0.13, 0x8a6544, 0, 0.075, 0);
+      fbox(g, 0.14, 0.02, 0.14, 0xffb7cd, 0, 0.195, 0);
+    } else if (id === "table") {
+      fcyl(g, 0.17, 0.17, 0.03, 0xc99a63, 0, 0.3, 0, 20);
+      fcyl(g, 0.025, 0.035, 0.28, 0x8a6544, 0, 0.15, 0, 10);
+      fsphere(g, 0.035, 0xe0784f, 0.05, 0.345, 0.02, 1, 0.85, 1);
+    } else if (id === "bed") {
+      fbox(g, 0.52, 0.09, 0.3, 0xa67c52, 0, 0.045, 0);
+      fbox(g, 0.5, 0.07, 0.28, 0xffffff, 0, 0.125, 0);
+      fbox(g, 0.34, 0.045, 0.29, 0xffb7cd, 0.07, 0.17, 0);
+      fbox(g, 0.14, 0.05, 0.2, 0xfff6e8, -0.17, 0.175, 0);
+      fbox(g, 0.04, 0.3, 0.3, 0x8a6544, -0.27, 0.15, 0);
+    } else if (id === "shelf") {
+      fbox(g, 0.36, 0.5, 0.03, 0xa67c52, 0, 0.25, -0.05);
+      fbox(g, 0.03, 0.5, 0.12, 0x8a6544, -0.17, 0.25, 0);
+      fbox(g, 0.03, 0.5, 0.12, 0x8a6544, 0.17, 0.25, 0);
+      [0.04, 0.22, 0.4].forEach(function (y) { fbox(g, 0.36, 0.025, 0.12, 0xc99a63, 0, y, 0); });
+      [0xe0784f, 0x5da9d6, 0xf2c14e, 0x6db35a, 0xffb7cd, 0xc9b8ff].forEach(function (c, i) {
+        var shelfY = i < 3 ? 0.12 : 0.3;
+        fbox(g, 0.045, 0.13, 0.09, c, -0.11 + (i % 3) * 0.07, shelfY, 0);
+      });
+    } else if (id === "lamp") {
+      fcyl(g, 0.05, 0.06, 0.02, 0x8a6544, 0, 0.01, 0, 12);
+      fcyl(g, 0.012, 0.02, 0.42, 0x8a6544, 0, 0.23, 0, 8);
+      var shade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.11, 16, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xffe3a8, roughness: 0.8, emissive: 0xffc46b,
+          emissiveIntensity: 0.55, side: THREE.DoubleSide }));
+      shade.position.set(0, 0.48, 0);
+      g.add(shade);
+    } else if (id === "plush") {
+      fsphere(g, 0.09, 0xc99a63, 0, 0.09, 0, 1, 1.05, 0.9);
+      fsphere(g, 0.07, 0xd9b98a, 0, 0.22, 0);
+      fsphere(g, 0.028, 0xc99a63, -0.055, 0.285, 0);
+      fsphere(g, 0.028, 0xc99a63, 0.055, 0.285, 0);
+      fsphere(g, 0.032, 0xfff6e8, 0, 0.2, 0.055, 1, 0.75, 0.6);
+      fsphere(g, 0.011, 0x342b2e, -0.026, 0.24, 0.062);
+      fsphere(g, 0.011, 0x342b2e, 0.026, 0.24, 0.062);
+      fsphere(g, 0.013, 0x342b2e, 0, 0.205, 0.082, 1.3, 0.7, 0.6);
+      fsphere(g, 0.04, 0xc99a63, -0.095, 0.12, 0.02, 0.7, 1.2, 0.7);
+      fsphere(g, 0.04, 0xc99a63, 0.095, 0.12, 0.02, 0.7, 1.2, 0.7);
+    } else if (id === "rug") {
+      var rug = new THREE.Mesh(new THREE.CircleGeometry(0.3, 26), mat(0x9fd4a8, 1));
+      rug.rotation.x = -Math.PI / 2;
+      rug.position.y = 0.006;
+      rug.receiveShadow = true;
+      g.add(rug);
+      var rug2 = new THREE.Mesh(new THREE.CircleGeometry(0.2, 26), mat(0xcdeacb, 1));
+      rug2.rotation.x = -Math.PI / 2;
+      rug2.position.y = 0.009;
+      rug2.receiveShadow = true;
+      g.add(rug2);
+    } else if (id === "basket") {
+      var bk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.065, 0.11, 14, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xc99a63, roughness: 1, side: THREE.DoubleSide }));
+      bk.position.y = 0.055;
+      bk.castShadow = true;
+      g.add(bk);
+      [[-0.03, 0.1, 0.01], [0.03, 0.1, -0.02], [0, 0.115, 0.035]].forEach(function (p) {
+        fsphere(g, 0.026, 0xb5651d, p[0], p[1], p[2], 1, 1.15, 1);
+      });
+    }
+    return g;
+  }
+  function saveFurniture() {
+    try {
+      localStorage.setItem("mosu-vr-furniture-v1",
+        JSON.stringify({ owned: furnOwned, pos: furnPos }));
+    } catch (e) {}
+  }
+  function applyFurnitureState() {
+    FURNITURE.forEach(function (f) {
+      var g = furnGroups[f.id], p = furnPos[f.id] || f.def;
+      if (!g) return;
+      g.position.set(p.x, 0.04, p.z);
+      g.rotation.y = p.ry || 0;
+      g.visible = !!furnOwned[f.id];
+    });
+  }
+  (function initFurniture() {
+    FURNITURE.forEach(function (f) {
+      furnPos[f.id] = { x: f.def.x, z: f.def.z, ry: f.def.ry };
+      var g = buildFurnitureMesh(f.id);
+      g.userData.furnId = f.id;
+      g.traverse(function (o) { o.userData.furnId = f.id; });
+      furnGroups[f.id] = g;
+      roomGroup.add(g);
+    });
+    try {
+      var saved = JSON.parse(localStorage.getItem("mosu-vr-furniture-v1") || "null");
+      if (saved) {
+        if (saved.owned) furnOwned = saved.owned;
+        if (saved.pos) {
+          FURNITURE.forEach(function (f) {
+            if (saved.pos[f.id]) furnPos[f.id] = saved.pos[f.id];
+          });
+        }
+      }
+    } catch (e) {}
+    applyFurnitureState();
+  })();
+  function selectedFurniture() { return FURNITURE[furnSelected]; }
+  function furnMenuLabel(action) {
+    var f = selectedFurniture();
+    return f.name + (furnOwned[f.id] ? " もってる" : " " + f.price + "コイン");
+  }
+  function cycleFurniture() {
+    furnSelected = (furnSelected + 1) % FURNITURE.length;
+    var f = selectedFurniture();
+    say([f.name + "もす",
+      furnOwned[f.id] ? "もってるもす" : f.price + "コインもす"]);
+    sndMenu();
+    highlightSelectedFurniture();
+  }
+  function highlightSelectedFurniture() {
+    FURNITURE.forEach(function (f) {
+      var g = furnGroups[f.id];
+      if (!g) return;
+      var on = furnPlaceMode && f === selectedFurniture() && furnOwned[f.id];
+      g.traverse(function (o) {
+        if (o.isMesh && o.material && o.material.emissive) {
+          if (o.userData.baseEmissive === undefined) {
+            o.userData.baseEmissive = o.material.emissive.getHex();
+            o.userData.baseEmissiveIntensity = o.material.emissiveIntensity;
+          }
+          o.material.emissive.setHex(on ? 0x8a6a1a : o.userData.baseEmissive);
+          o.material.emissiveIntensity = on ? 0.55 : o.userData.baseEmissiveIntensity;
+        }
+      });
+    });
+  }
+  function buySelectedFurniture() {
+    var f = selectedFurniture();
+    ensureAudio();
+    if (!roomOwned) {
+      say(["さきに おへやが", "ほしいもす"]);
+      sndBad();
+      return;
+    }
+    if (furnOwned[f.id]) {
+      say([f.name + "は", "もってるもす"]);
+      return;
+    }
+    if (coins < f.price) {
+      say([f.name + "は " + f.price + "コインもす",
+        "いま " + coins + "まいもす"]);
+      sndBad();
+      return;
+    }
+    addCoins(-f.price);
+    furnOwned[f.id] = true;
+    applyFurnitureState();
+    saveFurniture();
+    if (!roomVisible) showRoom();
+    say([f.name + "を かったもす！", "かぐおくで おけるもす"]);
+    burstHearts(8);
+    sndCoin();
+    highlightSelectedFurniture();
+  }
+  function showFurnitureShop() {
+    ensureAudio();
+    var btns = FURNITURE.map(function (f, i) {
+      return [f.name + (furnOwned[f.id] ? "（もってる）" : " " + f.price + "コイン"),
+        function () {
+          furnSelected = i;
+          buySelectedFurniture();
+          showFurnitureShop();
+        }];
+    });
+    btns.push(["とじる", hideGamePanel]);
+    showGamePanel("かぐやさん（コイン " + coins + "まい）" +
+      (roomOwned ? "" : "。さきに おへやが いるよ"), btns);
+  }
+  function showFurnPlacePanel() {
+    if (renderer.xr.isPresenting) return;
+    var f = selectedFurniture();
+    showGamePanel("はいちモード: " + f.name + "（にぎる・トリガーでも つかめるよ）", [
+      ["つぎのかぐ", function () { cycleOwnedFurniture(); showFurnPlacePanel(); }],
+      ["ひだり", function () { moveSelectedFurniture(-0.05, 0); showFurnPlacePanel(); }],
+      ["みぎ", function () { moveSelectedFurniture(0.05, 0); showFurnPlacePanel(); }],
+      ["おく", function () { moveSelectedFurniture(0, -0.05); showFurnPlacePanel(); }],
+      ["てまえ", function () { moveSelectedFurniture(0, 0.05); showFurnPlacePanel(); }],
+      ["まわす", function () { rotateSelectedFurniture(Math.PI / 12); showFurnPlacePanel(); }],
+      ["おわり", function () { toggleFurnPlaceMode(); }]
+    ]);
+  }
+  function cycleOwnedFurniture() {
+    for (var i = 1; i <= FURNITURE.length; i++) {
+      var idx = (furnSelected + i) % FURNITURE.length;
+      if (furnOwned[FURNITURE[idx].id]) { furnSelected = idx; break; }
+    }
+    say([selectedFurniture().name + "もす"]);
+    highlightSelectedFurniture();
+  }
+  function moveSelectedFurniture(dx, dz) {
+    var f = selectedFurniture();
+    if (!furnOwned[f.id]) return;
+    var p = furnPos[f.id];
+    p.x = clamp(p.x + dx, -0.48, 0.48);
+    p.z = clamp(p.z + dz, -0.4, 0.4);
+    applyFurnitureState();
+    saveFurniture();
+  }
+  function rotateSelectedFurniture(dry) {
+    var f = selectedFurniture();
+    if (!furnOwned[f.id]) return;
+    furnPos[f.id].ry = (furnPos[f.id].ry || 0) + dry;
+    applyFurnitureState();
+    saveFurniture();
+  }
+  function toggleFurnPlaceMode() {
+    ensureAudio();
+    if (furnPlaceMode) {
+      furnPlaceMode = false;
+      furnGrab = null;
+      saveFurniture();
+      hideGamePanel();
+      highlightSelectedFurniture();
+      say(["ここに おいたもす"]);
+      sndHop();
+      refreshMenuButtons();
+      return;
+    }
+    if (!roomOwned) {
+      say(["さきに おへやが", "ほしいもす"]);
+      sndBad();
+      return;
+    }
+    var anyOwned = FURNITURE.some(function (f) { return furnOwned[f.id]; });
+    if (!anyOwned) {
+      say(["かぐが まだ ないもす", "かぐかうで かってほしいもす"]);
+      sndBad();
+      if (!renderer.xr.isPresenting) showFurnitureShop();
+      return;
+    }
+    if (!roomVisible) showRoom();
+    if (!furnOwned[selectedFurniture().id]) cycleOwnedFurniture();
+    furnPlaceMode = true;
+    highlightSelectedFurniture();
+    say(["はいちモードもす",
+      "かぐを にぎって うごかしてほしいもす",
+      "右スティック左右で まわるもす"]);
+    sndMenu();
+    showFurnPlacePanel();
+    refreshMenuButtons();
+  }
+  function furnRayLocalPoint(h) {
+    var o = roomGroup.worldToLocal(h.rayOrigin.clone());
+    var d = h.rayDir.clone().transformDirection(
+      new THREE.Matrix4().copy(roomGroup.matrixWorld).invert());
+    if (Math.abs(d.y) < 0.0001) return null;
+    var t = (0.04 - o.y) / d.y;
+    if (t < 0) return null;
+    return new THREE.Vector3(o.x + d.x * t, 0.04, o.z + d.z * t);
+  }
+  function tryGrabFurniture(h) {
+    if (!furnPlaceMode || !roomVisible) return false;
+    if (furnGrab) return true;
+    raycaster.set(h.rayOrigin, h.rayDir);
+    var targets = FURNITURE.filter(function (f) { return furnOwned[f.id]; })
+      .map(function (f) { return furnGroups[f.id]; });
+    var hits = raycaster.intersectObjects(targets, true);
+    var id = null;
+    if (hits.length && hits[0].distance < 3.2) id = hits[0].object.userData.furnId;
+    if (!id) {
+      var bestD = 0.4;
+      targets.forEach(function (g) {
+        var wp = new THREE.Vector3();
+        g.getWorldPosition(wp);
+        var d = h.pos.distanceTo(wp);
+        if (d < bestD) { bestD = d; id = g.userData.furnId; }
+      });
+    }
+    if (!id) return true;   // 配置モード中は他の操作に流さない
+    furnSelected = FURNITURE.findIndex(function (f) { return f.id === id; });
+    var lp = furnRayLocalPoint(h);
+    var p = furnPos[id];
+    furnGrab = { holder: h, id: id,
+      offX: lp ? p.x - lp.x : 0, offZ: lp ? p.z - lp.z : 0 };
+    highlightSelectedFurniture();
+    say([selectedFurniture().name + "を もったもす"]);
+    sndGrab();
+    if (h.type === "controller") pulse(h.rayObj);
+    return true;
+  }
+  function furnSelectGrab(h) {
+    if (!furnPlaceMode || !roomVisible) return false;
+    if (furnGrab && furnGrab.holder === h) {
+      releaseFurniture(h);
+      return true;
+    }
+    return tryGrabFurniture(h);
+  }
+  function releaseFurniture(h) {
+    if (furnGrab && furnGrab.holder === h) {
+      furnGrab = null;
+      saveFurniture();
+      say(["ここに おいたもす"]);
+      sndHop();
+      if (!renderer.xr.isPresenting) showFurnPlacePanel();
+      return true;
+    }
+    return false;
+  }
+  function updateFurnitureGrab(dt) {
+    if (!furnGrab) return;
+    var h = furnGrab.holder;
+    if (!h.active) { furnGrab = null; saveFurniture(); return; }
+    var lp = furnRayLocalPoint(h);
+    var p = furnPos[furnGrab.id];
+    if (lp) {
+      p.x = clamp(lp.x + furnGrab.offX, -0.48, 0.48);
+      p.z = clamp(lp.z + furnGrab.offZ, -0.4, 0.4);
+    }
+    var rightH = null;
+    holders.forEach(function (hh) {
+      if (hh.type === "controller" && hh.handedness === "right") rightH = hh;
+    });
+    if (rightH) {
+      var ra = stickAxes(gamepadOf(rightH));
+      var sx = deadZone(ra[0]);
+      if (sx !== 0) p.ry = (p.ry || 0) - sx * dt * 1.7;
+    }
+    applyFurnitureState();
+  }
+  // もすが部屋の家具に合わせて座る／寝る
+  function chooseRoomSpot() {
+    roomVisitCount++;
+    var hasChair = !!furnOwned.chair, hasBed = !!furnOwned.bed;
+    if (hasChair && hasBed) roomSpot = roomVisitCount % 2 === 1 ? "chair" : "bed";
+    else if (hasChair) roomSpot = "chair";
+    else if (hasBed) roomSpot = "bed";
+    else roomSpot = "floor";
+  }
+  function roomSpotLocal() {
+    if (roomSpot === "chair" && furnOwned.chair) {
+      var cp = furnPos.chair;
+      return new THREE.Vector3(cp.x, 0.25, cp.z);
+    }
+    if (roomSpot === "bed" && furnOwned.bed) {
+      var bp = furnPos.bed;
+      return new THREE.Vector3(bp.x, 0.24, bp.z);
+    }
+    return new THREE.Vector3(0.05, 0.05, 0.14);
+  }
+  function applyRoomSpotPose() {
+    if (roomSpot === "chair" && furnOwned.chair) {
+      state.sitting = true;
+      state.sitUntil = clockTime + 100000;
+      state.faceYawTarget = roomGroup.rotation.y + (furnPos.chair.ry || 0) - Math.PI / 2;
+      say(["いすに すわって", "のんびりもす"]);
+    } else if (roomSpot === "bed" && furnOwned.bed) {
+      state.sitting = false;
+      state.faceYawTarget = roomGroup.rotation.y + (furnPos.bed.ry || 0) + Math.PI / 2;
+      say(["ベッドで ごろごろもす"]);
+    }
+  }
+
+  /* ----- 天気（晴れ・雨・雪） ----- */
+  var WEATHER_LABELS = { sunny: "はれ", rain: "あめ", snow: "ゆき" };
+  function weatherLabel() { return "いま: " + WEATHER_LABELS[weather]; }
+  function makePrecip(count, size, color, opacity) {
+    var pos = new Float32Array(count * 3);
+    for (var i = 0; i < count; i++) {
+      pos[i * 3] = rand(-6, 6);
+      pos[i * 3 + 1] = rand(0, 6);
+      pos[i * 3 + 2] = rand(-7, 5);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+      color: color, size: size, transparent: true, opacity: opacity,
+      depthWrite: false, sizeAttenuation: true }));
+    pts.visible = false;
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return pts;
+  }
+  var rainPts = makePrecip(800, 0.05, 0xbfe3ff, 0.85);
+  var snowPts = makePrecip(600, 0.055, 0xffffff, 0.95);
+  var cloudGroup = new THREE.Group();
+  var cloudMat = new THREE.MeshLambertMaterial({ color: 0x8fa3b0 });
+  for (var ci = 0; ci < 7; ci++) {
+    var cloud = new THREE.Mesh(new THREE.SphereGeometry(rand(1.1, 1.9), 14, 10), cloudMat);
+    cloud.scale.set(1.5, 0.42, 1);
+    cloud.position.set(rand(-7, 7), rand(5.2, 6.8), rand(-8, 2));
+    cloudGroup.add(cloud);
+  }
+  cloudGroup.visible = false;
+  scene.add(cloudGroup);
+  var puddleGroup = new THREE.Group();
+  [[-0.7, -0.6, 0.26], [0.9, -0.9, 0.2], [0.3, -2.0, 0.3], [-1.2, -1.9, 0.22], [1.4, -1.6, 0.18]]
+    .forEach(function (p) {
+      var pud = new THREE.Mesh(new THREE.CircleGeometry(p[2], 22),
+        new THREE.MeshStandardMaterial({ color: 0x7fb8d9, roughness: 0.25,
+          transparent: true, opacity: 0.55 }));
+      pud.rotation.x = -Math.PI / 2;
+      pud.position.set(p[0], 0.006, p[1]);
+      puddleGroup.add(pud);
+    });
+  puddleGroup.visible = false;
+  scene.add(puddleGroup);
+  // 葉っぱの傘（雨の日にもすがさす）
+  var leafUmbrella = new THREE.Group();
+  (function buildUmbrella() {
+    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0045, 0.13, 7), mat(0x4a7d3a, 0.9));
+    stem.position.set(0, -0.055, 0);
+    stem.rotation.z = 0.16;
+    leafUmbrella.add(stem);
+    var leaf = ball(0.078, mat(0x4f9d50, 0.85), 1.3, 0.3, 1.05);
+    leaf.position.set(0.01, 0.015, 0);
+    leaf.rotation.z = -0.14;
+    leafUmbrella.add(leaf);
+    var leaf2 = ball(0.055, mat(0x66b35a, 0.85), 1.2, 0.28, 1);
+    leaf2.position.set(-0.035, 0.035, 0.015);
+    leaf2.rotation.z = 0.22;
+    leafUmbrella.add(leaf2);
+    leafUmbrella.position.set(0.025, 0.245, 0.01);
+    leafUmbrella.visible = false;
+    scaleGroup.add(leafUmbrella);
+  })();
+  // 雪だるま（雪の日に現れる）
+  var snowman = new THREE.Group();
+  (function buildSnowman() {
+    fsphere(snowman, 0.22, 0xffffff, 0, 0.2, 0, 1, 0.92, 1);
+    fsphere(snowman, 0.16, 0xffffff, 0, 0.52, 0);
+    fsphere(snowman, 0.11, 0xffffff, 0, 0.78, 0);
+    var carrot = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.11, 10), mat(0xe0784f, 0.9));
+    carrot.rotation.x = Math.PI / 2;
+    carrot.position.set(0, 0.78, 0.14);
+    snowman.add(carrot);
+    fsphere(snowman, 0.014, 0x342b2e, -0.04, 0.83, 0.1);
+    fsphere(snowman, 0.014, 0x342b2e, 0.04, 0.83, 0.1);
+    fsphere(snowman, 0.016, 0x342b2e, 0, 0.56, 0.15);
+    fsphere(snowman, 0.016, 0x342b2e, 0, 0.46, 0.155);
+    [-1, 1].forEach(function (sd) {
+      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.34, 7), mat(0x7a5636, 1));
+      arm.position.set(sd * 0.22, 0.6, 0);
+      arm.rotation.z = sd * 1.05;
+      snowman.add(arm);
+    });
+    var scarf = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.028, 10, 22), mat(0xe0784f, 0.95));
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.set(0, 0.68, 0);
+    snowman.add(scarf);
+    snowman.position.set(-0.78, 0, -1.38);
+    snowman.visible = false;
+    scene.add(snowman);
+  })();
+  function applyWeatherVisuals() {
+    var show = !mosuSleeping && state.mode !== "ar";
+    rainPts.visible = show && weather === "rain";
+    snowPts.visible = show && weather === "snow";
+    cloudGroup.visible = show && weather !== "sunny";
+    cloudMat.color.setHex(weather === "snow" ? 0xcdd8e0 : 0x8fa3b0);
+    puddleGroup.visible = show && weather === "rain";
+    snowman.visible = show && weather === "snow";
+    leafUmbrella.visible = weather === "rain" && !mosuSleeping;
+    if (typeof butterflies !== "undefined") {
+      butterflies.forEach(function (b) { b.visible = weather === "sunny"; });
+    }
+    if (mosuSleeping || state.mode === "ar") return;
+    if (weather === "rain") {
+      scene.background = new THREE.Color(0x9fb6c4);
+      scene.fog = new THREE.Fog(0x9fb6c4, 10, 40);
+      sun.intensity = 1.15; hemi.intensity = 0.72; fill.intensity = 0.35;
+    } else if (weather === "snow") {
+      scene.background = new THREE.Color(0xdfeaf2);
+      scene.fog = new THREE.Fog(0xdfeaf2, 12, 44);
+      sun.intensity = 1.6; hemi.intensity = 0.9; fill.intensity = 0.45;
+    } else {
+      scene.background = SKY.clone();
+      scene.fog = new THREE.Fog(0x8fc4b6, 14, 55);
+      sun.intensity = 2.4; hemi.intensity = 0.95; fill.intensity = 0.5;
+    }
+  }
+  function setWeather(w, announce) {
+    weather = w;
+    applyWeatherVisuals();
+    var btn = document.getElementById("weatherBtn");
+    if (btn) btn.textContent = "てんき: " + WEATHER_LABELS[weather];
+    if (announce) {
+      if (weather === "rain") say(["あめもす", "はっぱの かさもす"]);
+      else if (weather === "snow") say(["ゆきもす", "ゆきだるまもす"]);
+      else say(["はれたもす", "きもちいいもす"]);
+      sndMenu();
+    }
+    refreshMenuButtons();
+  }
+  function cycleWeather() {
+    ensureAudio();
+    setWeather(weather === "sunny" ? "rain" : (weather === "rain" ? "snow" : "sunny"), true);
+  }
+  function updatePrecip(pts, dt, speed, drift, t) {
+    if (!pts.visible) return;
+    var pos = pts.geometry.attributes.position;
+    for (var i = 0; i < pos.count; i++) {
+      var y = pos.getY(i) - speed * dt;
+      if (y < 0) y = 6;
+      pos.setY(i, y);
+      if (drift) pos.setX(i, pos.getX(i) + Math.sin(t * 1.4 + i) * drift * dt);
+    }
+    pos.needsUpdate = true;
+  }
+
+  /* ----- 星空の空間で寝る ----- */
+  var starGroup = new THREE.Group();
+  var sleepZs = [];
+  (function buildStarSpace() {
+    var skyGeo = new THREE.SphereGeometry(60, 28, 20);
+    var a = skyGeo.attributes.position, col = [];
+    var top = new THREE.Color(0x0a1030), mid = new THREE.Color(0x1b2452),
+        low = new THREE.Color(0x2c2a5e);
+    for (var i = 0; i < a.count; i++) {
+      var h = a.getY(i) / 60;
+      var c = h > 0 ? mid.clone().lerp(top, h) : mid.clone().lerp(low, -h);
+      col.push(c.r, c.g, c.b);
+    }
+    skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    var sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({
+      vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    starGroup.add(sky);
+    var starPos = new Float32Array(900 * 3);
+    for (var j = 0; j < 900; j++) {
+      var th = rand(0, Math.PI * 2), ph = Math.acos(rand(-1, 1)), r = 55;
+      starPos[j * 3] = r * Math.sin(ph) * Math.cos(th);
+      starPos[j * 3 + 1] = Math.abs(r * Math.cos(ph)) * (Math.random() < 0.85 ? 1 : -0.4);
+      starPos[j * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    var starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    var stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+      color: 0xffffff, size: 0.85, sizeAttenuation: true, fog: false,
+      transparent: true, opacity: 0.95, depthWrite: false }));
+    stars.frustumCulled = false;
+    starGroup.add(stars);
+    // 地面も星空
+    var gc = document.createElement("canvas");
+    gc.width = gc.height = 512;
+    var gx = gc.getContext("2d");
+    gx.fillStyle = "#141b42";
+    gx.fillRect(0, 0, 512, 512);
+    for (var k = 0; k < 700; k++) {
+      gx.fillStyle = Math.random() < 0.15 ? "#ffe9a8" : "#ffffff";
+      gx.globalAlpha = rand(0.35, 1);
+      var sr = rand(0.7, 2.4);
+      gx.beginPath();
+      gx.arc(rand(0, 512), rand(0, 512), sr, 0, Math.PI * 2);
+      gx.fill();
+    }
+    gx.globalAlpha = 1;
+    var groundTex = new THREE.CanvasTexture(gc);
+    groundTex.colorSpace = THREE.SRGBColorSpace;
+    groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+    groundTex.repeat.set(11, 11);
+    var ground = new THREE.Mesh(new THREE.CircleGeometry(42, 40),
+      new THREE.MeshBasicMaterial({ map: groundTex, fog: false }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.02;
+    starGroup.add(ground);
+    // 月
+    var moon = new THREE.Mesh(new THREE.SphereGeometry(0.8, 24, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false }));
+    moon.position.set(-5, 4, -14);
+    starGroup.add(moon);
+    // ベッド（星空の中に置く）
+    var bed = new THREE.Group();
+    fbox(bed, 0.56, 0.1, 0.98, 0xa67c52, 0, 0, 0);
+    fbox(bed, 0.52, 0.08, 0.94, 0xffffff, 0, 0.09, 0);
+    fbox(bed, 0.53, 0.05, 0.58, 0x8fb8e8, 0, 0.145, 0.16);
+    fbox(bed, 0.34, 0.06, 0.2, 0xfff6e8, 0, 0.15, -0.34);
+    fbox(bed, 0.56, 0.42, 0.045, 0x8a6544, 0, 0.16, -0.5);
+    [[-0.24, -0.42], [0.24, -0.42], [-0.24, 0.42], [0.24, 0.42]].forEach(function (p) {
+      fcyl(bed, 0.022, 0.022, 0.3, 0x8a6544, p[0], -0.19, p[1], 8);
+    });
+    bed.scale.setScalar(0.62);
+    bed.position.set(0, 0.62, -0.98);
+    starGroup.add(bed);
+    // すやすやの Z
+    var zc = document.createElement("canvas");
+    zc.width = zc.height = 128;
+    var zx = zc.getContext("2d");
+    zx.fillStyle = "#cfe0ff";
+    zx.font = "800 92px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
+    zx.textAlign = "center"; zx.textBaseline = "middle";
+    zx.fillText("Z", 64, 68);
+    var zTex = new THREE.CanvasTexture(zc);
+    zTex.colorSpace = THREE.SRGBColorSpace;
+    for (var zi = 0; zi < 3; zi++) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: zTex, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      sp.userData.phase = zi / 3;
+      starGroup.add(sp);
+      sleepZs.push(sp);
+    }
+    starGroup.visible = false;
+    scene.add(starGroup);
+  })();
+  var SLEEP_BED_POS = new THREE.Vector3(0, 0.72, -1.0);
+  function applySleepVisuals() {
+    starGroup.visible = mosuSleeping;
+    if (mosuSleeping) {
+      env.visible = false;
+      stumpGroup.visible = false;
+      roomGroup.visible = false;
+      scene.background = new THREE.Color(0x0a1030);
+      scene.fog = null;
+      sun.intensity = 0.35; hemi.intensity = 0.5; fill.intensity = 0.25;
+    }
+    applyWeatherVisuals();
+  }
+  function toggleSleep() {
+    ensureAudio();
+    if (mosuSleeping) {
+      mosuSleeping = false;
+      env.visible = state.mode !== "ar";
+      stumpGroup.visible = true;
+      roomGroup.visible = sleepPrevRoomVisible && roomOwned;
+      roomVisible = roomGroup.visible;
+      applySleepVisuals();
+      var sb = document.getElementById("sleepBtn");
+      if (sb) sb.textContent = "ねる";
+      state.hopT = clockTime;
+      tripHome(["おきたもす", "よく ねたもす"]);
+      sndCall();
+      refreshMenuButtons();
+      return;
+    }
+    if (typeof stopOtherGames === "function") stopOtherGames("");
+    if (furnPlaceMode) toggleFurnPlaceMode();
+    sleepPrevRoomVisible = roomVisible;
+    mosuInRoom = false;
+    state.sitting = false;
+    trip = null;
+    heldHolder = null; palmHolder = null;
+    mosuSleeping = true;
+    mosuPlace = "ground";
+    wander.position.set(0, 0, 0);
+    state.wanderDur = 0;
+    mosuRoot.position.copy(SLEEP_BED_POS);
+    state.faceYawTarget = 0;
+    applySleepVisuals();
+    var sb2 = document.getElementById("sleepBtn");
+    if (sb2) sb2.textContent = "おきる";
+    say(["すやすやもす", "ほしぞらで ねてるもす"]);
+    tone(523, 0, 0.3, 0.04, "triangle");
+    tone(392, 0.25, 0.4, 0.035, "triangle");
+    refreshMenuButtons();
+  }
+  function resetV5State() {
+    if (mosuSleeping) {
+      mosuSleeping = false;
+      starGroup.visible = false;
+      env.visible = true;
+      stumpGroup.visible = true;
+      var sb = document.getElementById("sleepBtn");
+      if (sb) sb.textContent = "ねる";
+    }
+    furnPlaceMode = false;
+    furnGrab = null;
+    furnOwned = {};
+    FURNITURE.forEach(function (f) {
+      furnPos[f.id] = { x: f.def.x, z: f.def.z, ry: f.def.ry };
+    });
+    applyFurnitureState();
+    saveFurniture();
+    hideGamePanel();
+    setWeather("sunny", false);
+  }
+  function updateV5(dt, t) {
+    updateFurnitureGrab(dt);
+    // 寝姿勢（星空ベッド／部屋のベッド）
+    var lyingTarget = (mosuSleeping && mosuPlace === "ground") ||
+      (mosuInRoom && roomSpot === "bed" && furnOwned.bed && !trip) ? 1 : 0;
+    mosuLyingAmt += (lyingTarget - mosuLyingAmt) * Math.min(1, dt * 3.5);
+    if (Math.abs(lyingTarget - mosuLyingAmt) < 0.001) mosuLyingAmt = lyingTarget;
+    if (!mosuInRoom && state.sitting && state.sitUntil > clockTime + 1000) {
+      state.sitting = false;
+    }
+    updatePrecip(rainPts, dt, 4.5, 0, t);
+    updatePrecip(snowPts, dt, 0.55, 0.25, t);
+    if (leafUmbrella.visible) {
+      leafUmbrella.rotation.z = Math.sin(t * 1.8) * 0.06;
+      leafUmbrella.position.y = 0.245 + Math.sin(t * 2.1) * 0.004;
+    }
+    if (mosuSleeping) {
+      // セッション開始・終了で景色が戻されても、寝ている間は星空を保つ
+      if (env.visible || stumpGroup.visible || roomGroup.visible || !starGroup.visible) {
+        applySleepVisuals();
+      }
+      if (mosuPlace === "held" || mosuPlace === "palm") {
+        // つかまれたら起きる（景色だけ戻す）
+        mosuSleeping = false;
+        env.visible = state.mode !== "ar";
+        stumpGroup.visible = true;
+        roomGroup.visible = sleepPrevRoomVisible && roomOwned;
+        roomVisible = roomGroup.visible;
+        applySleepVisuals();
+        var sb = document.getElementById("sleepBtn");
+        if (sb) sb.textContent = "ねる";
+        refreshMenuButtons();
+      } else if (mosuPlace === "ground" && !trip) {
+        mosuRoot.position.copy(SLEEP_BED_POS);
+        mosuRoot.position.y += Math.sin(t * 1.6) * 0.004;
+      }
+      sleepZs.forEach(function (sp) {
+        var k = (t * 0.22 + sp.userData.phase) % 1;
+        sp.position.set(0.07 + k * 0.08, 0.88 + k * 0.22, -1.05);
+        var sc = 0.03 + k * 0.04;
+        sp.scale.set(sc, sc, 1);
+        sp.material.opacity = Math.sin(k * Math.PI) * 0.9;
+      });
+    }
+  }
+  setWeather("sunny", false);
+
   /* ----- ゲーム共通の入口 ----- */
   function stopOtherGames(except) {
     if (except !== "fish" && fishGame.active) endFishing();
@@ -5247,6 +5998,7 @@ buildPond();
   }
   // トリガー／ピンチで決める操作（釣りを引く・ギャンブルの札）
   function gameSelect(h) {
+    if (typeof furnSelectGrab === "function" && furnSelectGrab(h)) return true;
     if (fishGame.active && (fishGame.phase === "bite" || fishGame.phase === "waiting")) {
       pullFishing();
       return true;
@@ -5272,6 +6024,7 @@ buildPond();
   }
   // にぎる操作（釣りを引く・積み木をつかむ）
   function gameGrab(h) {
+    if (typeof tryGrabFurniture === "function" && tryGrabFurniture(h)) return true;
     if (fishGame.active && (fishGame.phase === "bite" || fishGame.phase === "waiting")) {
       pullFishing();
       return true;
@@ -5280,6 +6033,7 @@ buildPond();
     return false;
   }
   function gameRelease(h) {
+    if (typeof releaseFurniture === "function" && releaseFurniture(h)) return true;
     return releaseBlock(h);
   }
   function updateGames(dt, t) {
@@ -5299,6 +6053,7 @@ buildPond();
     updateBlocks(dt, t);
     updateGambleHover();
     updateRoom(dt, t);
+    if (typeof updateV5 === "function") updateV5(dt, t);
   }
   refreshCoins();
 
@@ -5705,6 +6460,10 @@ buildPond();
   document.getElementById("roomBtn").addEventListener("click", function () { ensureAudio(); toggleRoom(); });
   document.getElementById("roomCallBtn").addEventListener("click", function () { ensureAudio(); toggleRoomCall(); });
   document.getElementById("signBtn").addEventListener("click", function () { ensureAudio(); toggleSign(); });
+  document.getElementById("weatherBtn").addEventListener("click", function () { ensureAudio(); cycleWeather(); });
+  document.getElementById("sleepBtn").addEventListener("click", function () { ensureAudio(); toggleSleep(); });
+  document.getElementById("furnShopBtn").addEventListener("click", function () { ensureAudio(); showFurnitureShop(); });
+  document.getElementById("furnPlaceBtn").addEventListener("click", function () { ensureAudio(); toggleFurnPlaceMode(); });
   document.getElementById("resetBtn").addEventListener("click", function () {
     ensureAudio();
     stopOtherGames("");
@@ -5720,6 +6479,7 @@ buildPond();
       localStorage.setItem("mosu-vr-coins-v1", "100");
       localStorage.removeItem("mosu-vr-room-v1");
     } catch (e) {}
+    if (typeof resetV5State === "function") resetV5State();
     sizeRange.value = 100; applySize(100, false);
     setHeight(0, false);
     setMosuStyle("flat");
@@ -5834,7 +6594,8 @@ buildPond();
     wander.position.y = hop * sizeFactor;
 
     // ときどき自分から動く／座る
-    if (!reduced && t > state.wanderAt && state.wanderDur === 0 && acornAge > 3 &&
+    if (!reduced && !(typeof mosuSleeping !== "undefined" && mosuSleeping) &&
+        t > state.wanderAt && state.wanderDur === 0 && acornAge > 3 &&
         (mosuPlace === "stump" || mosuPlace === "ground") && !mosuIsInRoom()) {
       state.wanderAt = t + rand(6, 12);
       if (Math.random() < 0.3) {
@@ -5850,7 +6611,8 @@ buildPond();
     if (state.sitting && t > state.sitUntil) state.sitting = false;
     if (t > state.idleSayAt) {
       state.idleSayAt = t + rand(18, 30);
-      if (petAge > 4 && acornAge > 4 && t - state.callT > 4) say(pickLine("idle"));
+      if (petAge > 4 && acornAge > 4 && t - state.callT > 4 &&
+          !(typeof mosuSleeping !== "undefined" && mosuSleeping)) say(pickLine("idle"));
     }
 
     // 向き
@@ -5870,7 +6632,9 @@ buildPond();
     );
     bodyGroup.rotation.z = Math.sin(t * 1.3) * (reduced ? 0 : 0.02) + (petAge < 0.7 ? Math.sin(petAge * 9) * 0.05 * (1 - petAge / 0.7) : 0) +
       (pokeAge < 0.6 ? Math.sin(pokeAge * 22) * 0.06 * (1 - pokeAge / 0.6) : 0);
-    bodyGroup.rotation.x = sitAmt * -0.1 + (moving ? 0.09 : 0);
+    var lyingAmt = (typeof mosuLyingAmt === "number" ? mosuLyingAmt : 0);
+    bodyGroup.rotation.x = sitAmt * -0.1 + (moving ? 0.09 : 0) - lyingAmt * 1.15;
+    bodyGroup.position.y = lyingAmt * 0.045;
     if (parts.tail) parts.tail.rotation.y = Math.sin(t * (petAge < 2 ? 11 : 3.2)) * (petAge < 2 ? 0.55 : 0.22);
 
     // あたま・耳
@@ -5888,7 +6652,8 @@ buildPond();
 
     // 目（まばたき・うれしいとき閉じる）
     if (t > state.blinkAt) { state.blinkUntil = t + 0.13; state.blinkAt = t + rand(2.2, 4.6); }
-    var eyeScaleY = (t < state.blinkUntil || t < state.eyesClosedUntil) ? 0.15 : 1;
+    var eyeScaleY = (t < state.blinkUntil || t < state.eyesClosedUntil ||
+      (typeof mosuSleeping !== "undefined" && mosuSleeping)) ? 0.15 : 1;
     parts.eyes.forEach(function (eye) { eye.scale.y += (eyeScaleY - eye.scale.y) * Math.min(1, dt * 26); });
 
     // 鼻ひくひく
@@ -5939,6 +6704,7 @@ buildPond();
 
     // 2Dの姿は、見る人のほうへ横回転だけ合わせて、ふわふわ動く
     updateFlatMosu(t, petAge, pokeAge, waveAge, acornAge, squash, reduced, sitAmt, moving);
+    flatGroup.rotation.x = -(typeof mosuLyingAmt === "number" ? mosuLyingAmt : 0) * 1.15;
 
     // ハート
     hearts.forEach(function (h) {
