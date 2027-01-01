@@ -175,7 +175,7 @@
 <div id="ui">
   <div id="bubble">もすを よんでるもす</div>
   <div id="hint">ドラッグで みまわす ・ もすを タップで なでる ・ VRは左スティックで歩く</div>
-  <div id="trialBadge">コード景色・試作版 v3</div>
+  <div id="trialBadge">コード景色・試作版 v4</div>
 
   <div id="sizePanel">
     <div class="row"><label for="sizeRange">おおきさ</label><span id="sizeLabel">て のひら・15cm</span></div>
@@ -188,6 +188,13 @@
     <div class="row" style="margin-top:6px"><label for="heightRange">たかさ</label><span id="heightLabel">そのまま</span></div>
     <input id="heightRange" type="range" min="-60" max="60" value="0" step="5" aria-label="目線の高さ">
     <div class="row" id="coinRow"><label>コイン</label><span id="coinLabel">100 まい</span></div>
+    <div class="row" style="margin-top:6px"><label>てのかくど</label><span id="handAngleLabel">X 0° Y 0° Z 0°</span></div>
+    <div class="row"><label for="handAngleX">X 前後</label><span id="handAngleXLabel">0°</span></div>
+    <input id="handAngleX" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 X 前後">
+    <div class="row"><label for="handAngleY">Y 左右</label><span id="handAngleYLabel">0°</span></div>
+    <input id="handAngleY" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 Y 左右">
+    <div class="row"><label for="handAngleZ">Z ひねり</label><span id="handAngleZLabel">0°</span></div>
+    <input id="handAngleZ" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 Z ひねり">
     <button id="mosuStyleBtn" type="button">もす: 2Dの姿</button>
     <button id="resetBtn" type="button">しょきか</button>
   </div>
@@ -2061,8 +2068,22 @@ function buildCodeMosu() {
     brought: [["もってきたもす"], ["はい、どんぐりもす"]],
     throwIt: [["とんでいったもす"], ["まっててほしいもす"]],
     eatHand: [["てから たべるもす"], ["おいしいもす"]],
-    wantAcorn: [["どんぐり", "ほしいもす"]]
+    wantAcorn: [["どんぐり", "ほしいもす"]],
+    roomIdle: [["おへやは", "おちつくもす"], ["あかりが", "あたたかいもす"], ["いすに すわって", "のんびりもす"], ["まどの そとを", "ながめてるもす"], ["おへやで", "ごろごろもす"]],
+    roomPet: [["おへやで なでられると", "ねむくなるもす"], ["きもちいいもす", "おへやで まったりもす"], ["ふわふわ もす"]],
+    roomAcorn: [["おへやで どんぐり", "ありがとうもす"], ["おいしいもす", "おへやで もぐもぐもす"]],
+    roomCall: [["おへやに いるもす"], ["ここが すきもす"]],
+    roomPoke: [["おへやで つん、されたもす"], ["びっくりしたもす"]],
+    roomWave: [["おへやから", "やっほーもす"], ["みえたもす"]]
   };
+  function mosuIsInRoom() {
+    return typeof mosuInRoom !== "undefined" && !!mosuInRoom;
+  }
+  function pickLine(kind) {
+    var roomKind = "room" + kind.charAt(0).toUpperCase() + kind.slice(1);
+    if (mosuIsInRoom() && LINES[roomKind]) return pick(LINES[roomKind]);
+    return pick(LINES[kind]);
+  }
   function say(lines) {
     bubble.innerHTML = lines.join("<br>");
     drawSpeech(lines);
@@ -2111,7 +2132,7 @@ function buildCodeMosu() {
     state.noseUntil = clockTime + 1.6;
     state.eyesClosedUntil = clockTime + 0.85;
     state.sitting = false;
-    say(pick(LINES.pet));
+    say(pickLine("pet"));
     burstHearts(7);
     sndPet();
   }
@@ -2123,7 +2144,7 @@ function buildCodeMosu() {
     state.noseUntil = clockTime + 2.6;
     state.sitting = false;
     acorn.visible = true;
-    say(pick(LINES.acorn));
+    say(pickLine("acorn"));
     burstHearts(9);
     sndAcorn();
   }
@@ -2132,6 +2153,7 @@ function buildCodeMosu() {
     state.hopT = clockTime;
     state.noseUntil = clockTime + 1.2;
     state.sitting = false;
+    if (mosuIsInRoom()) { say(pickLine("call")); sndCall(); return; }
     if (renderer.xr.isPresenting) { comeToPlayer(false); return; }
     say(pick(LINES.call));
     sndCall();
@@ -2944,7 +2966,7 @@ function buildCodeMosu() {
     state.hopT = clockTime;
     state.noseUntil = clockTime + 1.4;
     state.sitting = false;
-    say(pick(LINES.poke));
+    say(pickLine("poke"));
     sndPoke();
   }
   function waveBack() {
@@ -2954,7 +2976,7 @@ function buildCodeMosu() {
     state.sitting = false;
     camera.getWorldPosition(tmpV);
     faceToward(tmpV);
-    say(pick(LINES.wave));
+    say(pickLine("wave"));
     burstHearts(4);
     sndWave();
   }
@@ -3000,6 +3022,45 @@ function buildCodeMosu() {
     }
     return null;
   }
+  // 手の角度調整（度）。モコが数字を伝えたらここへ固定する
+  var handAngleDeg = { x: 0, y: 0, z: 0 };
+  var handAngleAxis = "x";
+  try {
+    var savedHandAngle = JSON.parse(localStorage.getItem("mosu-vr-hand-angle-v1") || "null");
+    if (savedHandAngle) ["x", "y", "z"].forEach(function (ax) {
+      if (isFinite(savedHandAngle[ax])) handAngleDeg[ax] = clamp(Math.round(savedHandAngle[ax]), -90, 90);
+    });
+  } catch (e) {}
+  function handAngleText() {
+    return "X " + handAngleDeg.x + "° Y " + handAngleDeg.y + "° Z " + handAngleDeg.z + "°";
+  }
+  function applyHandAngle() {
+    var D = Math.PI / 180;
+    holders.forEach(function (h) {
+      if (h.type === "controller" && h.handAdjust) {
+        h.handAdjust.rotation.set(handAngleDeg.x * D, handAngleDeg.y * D, handAngleDeg.z * D);
+      }
+    });
+    ["x", "y", "z"].forEach(function (ax) {
+      var range = document.getElementById("handAngle" + ax.toUpperCase());
+      var label = document.getElementById("handAngle" + ax.toUpperCase() + "Label");
+      if (range) range.value = handAngleDeg[ax];
+      if (label) label.textContent = handAngleDeg[ax] + "°";
+    });
+    var all = document.getElementById("handAngleLabel");
+    if (all) all.textContent = handAngleText();
+    try { localStorage.setItem("mosu-vr-hand-angle-v1", JSON.stringify(handAngleDeg)); } catch (e) {}
+    if (typeof updateMenuHeader === "function") updateMenuHeader();
+    if (typeof refreshMenuButtons === "function") refreshMenuButtons();
+  }
+  function setHandAngle(axis, deg) {
+    handAngleDeg[axis] = clamp(Math.round(deg), -90, 90);
+    applyHandAngle();
+  }
+  ["x", "y", "z"].forEach(function (ax) {
+    var range = document.getElementById("handAngle" + ax.toUpperCase());
+    if (range) range.addEventListener("input", function () { setHandAngle(ax, +range.value); });
+  });
   function buildVirtualHand(h) {
     // 仮想の手 v3: ほかのAIと相談し白紙から作り直し。
     // リアルな5本指ではなく「指3本＋親指」のぽってり白手袋風。
@@ -3088,9 +3149,13 @@ function buildCodeMosu() {
     var anchor = new THREE.Vector3(0, -0.025, -0.065).applyQuaternion(wrap.quaternion);
     wrap.position.copy(anchor).multiplyScalar(-1);
     wrap.add(g);
-    h.handGroup = wrap;
-    h.gripObj.add(wrap);
-    controllerHandGroups.push(wrap);
+    var adjust = new THREE.Group();   // モコが調整する手の角度（度）はここに掛ける
+    adjust.add(wrap);
+    h.handAdjust = adjust;
+    h.handGroup = adjust;
+    h.gripObj.add(adjust);
+    controllerHandGroups.push(adjust);
+    applyHandAngle();
     updateHandCurl(h, 0.001);
   }
   // 指の曲がり: 人差し指=トリガー、中指・薬指=にぎる、親指=にぎる連動。時定数40msで平滑化
@@ -3408,14 +3473,14 @@ function buildCodeMosu() {
   function buildMenu() {
     menuGroup = new THREE.Group();
     var back = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.56, 0.94),
-      new THREE.MeshBasicMaterial({ color: 0x17301f, transparent: true, opacity: 0.86, depthWrite: false })
+      new THREE.PlaneGeometry(0.56, 1.04),
+      new THREE.MeshBasicMaterial({ color: 0x17301f, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide })
     );
     back.position.z = -0.004;
     menuGroup.add(back);
 
     var hc = document.createElement("canvas");
-    hc.width = 640; hc.height = 140;
+    hc.width = 640; hc.height = 170;
     menuHeaderCtx = hc.getContext("2d");
     menuHeaderTex = new THREE.CanvasTexture(hc);
     menuHeaderTex.colorSpace = THREE.SRGBColorSpace;
@@ -3423,7 +3488,7 @@ function buildCodeMosu() {
       new THREE.PlaneGeometry(0.48, 0.105),
       new THREE.MeshBasicMaterial({ map: menuHeaderTex, transparent: true, depthWrite: false })
     );
-    header.position.set(0, 0.405, 0.002);
+    header.position.set(0, 0.455, 0.002);
     menuGroup.add(header);
 
     var defs = [
@@ -3445,6 +3510,9 @@ function buildCodeMosu() {
       ["かべすけ", "壁と屋根を透かす", "wallClear"],
       ["かんばん", "看板オン・オフ", "sign"],
       ["すがた", "いま: 2D", "mosuStyle"],
+      ["てかくど軸", "X 前後", "handAxis"],
+      ["てかくど＋", "+5°", "handPlus"],
+      ["てかくど−", "-5°", "handMinus"],
       ["とじる", "メニューを閉じる", "close"]
     ];
     defs.forEach(function (def, idx) {
@@ -3477,7 +3545,11 @@ function buildCodeMosu() {
               ? (typeof wallClearOn !== "undefined" && wallClearOn ? "いま: 透けてる" : "壁と屋根を透かす")
               : def[2] === "roomCall"
                 ? (typeof mosuInRoom !== "undefined" && mosuInRoom ? "もう一度で出す" : "へやで過ごす")
-                : def[2] === "sign"
+                : def[2] === "handAxis"
+                  ? (handAngleAxis.toUpperCase() + " " + ({ x: "前後", y: "左右", z: "ひねり" })[handAngleAxis] + " " + handAngleDeg[handAngleAxis] + "°")
+                  : def[2] === "handPlus" || def[2] === "handMinus"
+                    ? handAngleText()
+                    : def[2] === "sign"
                   ? (typeof signOn !== "undefined" && signOn ? "いま: 出てる" : "いま: 消えてる")
                   : def[1];
         x.fillText(sub, 140, 142);
@@ -3486,9 +3558,9 @@ function buildCodeMosu() {
       drawBtn();
       var btn = new THREE.Mesh(
         new THREE.PlaneGeometry(0.152, 0.096),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
       );
-      btn.position.set(-0.168 + (idx % 3) * 0.168, 0.298 - Math.floor(idx / 3) * 0.118, 0.004);
+      btn.position.set(-0.168 + (idx % 3) * 0.168, 0.34 - Math.floor(idx / 3) * 0.108, 0.004);
       btn.userData.action = def[2];
       btn.userData.redraw = drawBtn;
       menuGroup.add(btn);
@@ -3511,29 +3583,40 @@ function buildCodeMosu() {
   function updateMenuHeader() {
     if (!menuHeaderCtx) return;
     var x = menuHeaderCtx;
-    x.clearRect(0, 0, 640, 140);
+    x.clearRect(0, 0, 640, 170);
     x.textAlign = "center";
     x.fillStyle = "#f2f8f0";
     x.font = "800 54px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
-    x.fillText("メニュー", 320, 58);
+    x.fillText("メニュー", 320, 48);
     var cm = Math.round(heightOffset * 100);
     x.fillStyle = "#cdeacb";
     x.font = "700 38px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
-    x.fillText("たかさ " + (cm > 0 ? "+" + cm : cm) + "cm ・ " + Math.round(15 * sizeFactor) + "cm ・ コイン " +
-      (typeof coins === "number" ? coins : 100) + "まい", 320, 116);
+    x.fillText("たかさ " + (cm > 0 ? "+" + cm : cm) + "cm ・ コイン " +
+      (typeof coins === "number" ? coins : 100) + "まい", 320, 96);
+    x.font = "700 32px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
+    x.fillText("てかくど " + (typeof handAngleText === "function" ? handAngleText() : ""), 320, 140);
     menuHeaderTex.needsUpdate = true;
+  }
+  function placeMenuInFront() {
+    // 頭の上下・傾きは使わず、水平方向（ヨー）だけで正面に置く。
+    // 以前は頭の向きそのままで置いて高さだけ上書きしていたため、
+    // うつむく／見上げるとメニューが近く・低く（高く）なり、面も傾いて押せなくなっていた。
+    var cp = new THREE.Vector3(), cd = new THREE.Vector3();
+    camera.getWorldPosition(cp);
+    camera.getWorldDirection(cd);
+    cd.y = 0;
+    if (cd.lengthSq() < 0.001) cd.set(0, 0, -1);
+    cd.normalize();
+    menuGroup.position.copy(cp).addScaledVector(cd, 0.95);
+    menuGroup.position.y = cp.y - 0.22;   // 目線より少し下
+    menuGroup.scale.setScalar(1.3);
+    menuGroup.rotation.set(0, Math.atan2(cd.x, cd.z) + Math.PI, 0);
   }
   function openMenu() {
     if (heldHolder) releaseHolder(heldHolder);
     pendingSelect = null;
     pendingPinch = null;
-    var cp = new THREE.Vector3(), cd = new THREE.Vector3();
-    camera.getWorldPosition(cp);
-    camera.getWorldDirection(cd);
-    menuGroup.position.copy(cp).addScaledVector(cd, 0.95);
-    menuGroup.position.y = cp.y - 0.22;   // 目線より10〜15度下
-    menuGroup.scale.setScalar(1.3);
-    menuGroup.lookAt(cp);
+    placeMenuInFront();
     menuGroup.visible = true;
     menuOpen = true;
     menuTouchCooldownUntil = clockTime + 0.6;   // 開いた直後の手で誤爆しない
@@ -3567,6 +3650,15 @@ function buildCodeMosu() {
       say(v === 100 ? LINES.palm[0] : (v > 100 ? LINES.big[0] : LINES.small[0]));
     }
     else if (action === "mosuStyle") { toggleMosuStyle(); updateMenuHeader(); }
+    else if (action === "handAxis") {
+      handAngleAxis = handAngleAxis === "x" ? "y" : (handAngleAxis === "y" ? "z" : "x");
+      refreshMenuButtons(); updateMenuHeader();
+      say(["てかくど " + handAngleAxis.toUpperCase() + " " + handAngleDeg[handAngleAxis] + "°もす"]);
+    }
+    else if (action === "handPlus" || action === "handMinus") {
+      setHandAngle(handAngleAxis, handAngleDeg[handAngleAxis] + (action === "handPlus" ? 5 : -5));
+      say(["てかくど " + handAngleText() + "もす"]);
+    }
     else if (action === "wallClear") {
       if (typeof toggleWallClear === "function") toggleWallClear();
       refreshMenuButtons(); updateMenuHeader();
@@ -3595,22 +3687,47 @@ function buildCodeMosu() {
       else if (typeof startGame === "function") startGame(action);
     }
   }
+  function menuButtonFromRay(h) {
+    // レイとメニュー面の交点を自前で求める（面の裏表・傾きに左右されない）
+    if (!menuGroup) return null;
+    var o = menuGroup.worldToLocal(h.rayOrigin.clone());
+    var d = h.rayDir.clone().transformDirection(
+      new THREE.Matrix4().copy(menuGroup.matrixWorld).invert());
+    if (Math.abs(d.z) < 0.0001) return null;
+    var t = (0.004 - o.z) / d.z;
+    if (t < 0 || t > 3.5) return null;
+    var px = o.x + d.x * t, py = o.y + d.y * t;
+    var hit = null;
+    menuButtons.forEach(function (b) {
+      if (Math.abs(px - b.position.x) < 0.084 && Math.abs(py - b.position.y) < 0.058) hit = b;
+    });
+    return hit;
+  }
   function menuClickFrom(h) {
-    if (!menuOpen || !menuHover || menuHoverHolder !== h) return;
-    activateMenu(menuHover.userData.action);
+    if (!menuOpen) return;
+    var btn = menuButtonFromRay(h) || (menuHoverHolder === h ? menuHover : null);
+    if (!btn) return;
+    activateMenu(btn.userData.action);
     if (h.type === "controller") pulse(h.rayObj);
   }
   function updateMenuHover() {
     if (!menuOpen) return;
     var best = null, bestHolder = null, bestDist = 3;
+    // 頭を大きく回してメニューが視界の外へ行ったら、正面へ置き直す
+    if (renderer.xr.isPresenting) {
+      var cp2 = new THREE.Vector3(), cd2 = new THREE.Vector3(), toMenu = new THREE.Vector3();
+      camera.getWorldPosition(cp2);
+      camera.getWorldDirection(cd2); cd2.y = 0;
+      toMenu.copy(menuGroup.position).sub(cp2); toMenu.y = 0;
+      if (cd2.lengthSq() > 0.001 && toMenu.lengthSq() > 0.001 &&
+          cd2.normalize().angleTo(toMenu.normalize()) > 1.0) placeMenuInFront();
+    }
     holders.forEach(function (h) {
       if (!h.active) return;
-      raycaster.set(h.rayOrigin, h.rayDir);
-      var hits = raycaster.intersectObjects(menuButtons, false);
-      if (hits.length && hits[0].distance < bestDist) {
-        best = hits[0].object;
-        bestHolder = h;
-        bestDist = hits[0].distance;
+      var btn = menuButtonFromRay(h);
+      if (btn) {
+        var dist = h.rayOrigin.distanceTo(menuGroup.position);
+        if (dist < bestDist + 1) { best = btn; bestHolder = h; bestDist = dist; }
       }
     });
     // ハンドトラッキング: 指先でボタンに触れても選べる（指してつまむ選択も従来通り）
@@ -5011,18 +5128,22 @@ buildPond();
         state.hopT = clockTime;
         refreshMenuButtons();
       } });
-    say(["おへやで", "すごすもす"]);
+    say(pick(LINES.roomIdle));
     burstHearts(6);
     sndCoin();
   }
   function toggleWallClear() {
     wallClearOn = !wallClearOn;
+    // 透過しても部屋の中にいる判定は変えない（mosuInRoom はそのまま）
     clearWalls.forEach(function (w) {
       w.material.opacity = wallClearOn ? 0.16 : 1;
       w.material.depthWrite = !wallClearOn;
       w.castShadow = !wallClearOn;
     });
-    say(wallClearOn ? ["かべと やねが すけたもす"] : ["かべと やねが もどったもす"]);
+    say(mosuInRoom
+      ? (wallClearOn ? ["かべが すけても", "おへやの なかもす"] : ["かべが もどったもす", "おへやで まったりもす"])
+      : (wallClearOn ? ["かべと やねが すけたもす"] : ["かべと やねが もどったもす"]));
+    refreshMenuButtons();
     sndMenu();
   }
   // 下のトリガー（にぎる）で家を持ち、離した場所（空中でも）に置く
@@ -5183,6 +5304,7 @@ buildPond();
 
 
   buildMenu();
+  applyHandAngle();
   refreshCoins();
 
   /* ----- 移動（左スティック歩行・右スティック滑らか回転） ----- */
@@ -5713,7 +5835,7 @@ buildPond();
 
     // ときどき自分から動く／座る
     if (!reduced && t > state.wanderAt && state.wanderDur === 0 && acornAge > 3 &&
-        (mosuPlace === "stump" || mosuPlace === "ground")) {
+        (mosuPlace === "stump" || mosuPlace === "ground") && !mosuIsInRoom()) {
       state.wanderAt = t + rand(6, 12);
       if (Math.random() < 0.3) {
         state.sitting = true;
@@ -5728,7 +5850,7 @@ buildPond();
     if (state.sitting && t > state.sitUntil) state.sitting = false;
     if (t > state.idleSayAt) {
       state.idleSayAt = t + rand(18, 30);
-      if (petAge > 4 && acornAge > 4 && t - state.callT > 4) say(pick(LINES.idle));
+      if (petAge > 4 && acornAge > 4 && t - state.callT > 4) say(pickLine("idle"));
     }
 
     // 向き
