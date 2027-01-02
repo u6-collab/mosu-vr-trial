@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <link rel="icon" href="data:," />
-<title>もすVR（コード景色・試作 v5）</title>
+<title>もすVR（コード景色・試作 v6）</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -53,11 +53,12 @@
     width: 196px; background: rgba(18,46,32,.68); color: #f2f8f0;
     border-radius: 16px; padding: 10px 14px 12px; backdrop-filter: blur(8px);
     box-shadow: 0 6px 22px rgba(23,60,35,.25);
+    max-height: calc(100dvh - 200px); overflow-y: auto; pointer-events: auto;
   }
   #sizePanel .row { display: flex; justify-content: space-between; align-items: baseline; }
   #sizePanel label { font-size: 13px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
   #sizeLabel, #heightLabel { font-size: 12.5px; color: #cdeacb; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #sizePanel input[type="range"] { width: 100%; height: 36px; margin: 2px 0 0; accent-color: #8fd07a; cursor: pointer; }
+  #sizePanel input[type="range"] { width: 100%; height: 28px; margin: 2px 0 0; accent-color: #8fd07a; cursor: pointer; }
   #sizePresets { display: flex; gap: 6px; margin-top: 2px; }
   #sizePresets button {
     flex: 1; min-height: 36px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
@@ -175,7 +176,7 @@
 <div id="ui">
   <div id="bubble">もすを よんでるもす</div>
   <div id="hint">ドラッグで みまわす ・ もすを タップで なでる ・ VRは左スティックで歩く</div>
-  <div id="trialBadge">コード景色・試作版 v5</div>
+  <div id="trialBadge">コード景色・試作版 v6</div>
 
   <div id="sizePanel">
     <div class="row"><label for="sizeRange">おおきさ</label><span id="sizeLabel">て のひら・15cm</span></div>
@@ -188,13 +189,20 @@
     <div class="row" style="margin-top:6px"><label for="heightRange">たかさ</label><span id="heightLabel">そのまま</span></div>
     <input id="heightRange" type="range" min="-60" max="60" value="0" step="5" aria-label="目線の高さ">
     <div class="row" id="coinRow"><label>コイン</label><span id="coinLabel">100 まい</span></div>
-    <div class="row" style="margin-top:6px"><label>てのかくど</label><span id="handAngleLabel">X 0° Y 0° Z 0°</span></div>
-    <div class="row"><label for="handAngleX">X 前後</label><span id="handAngleXLabel">0°</span></div>
-    <input id="handAngleX" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 X 前後">
+    <div class="row" style="margin-top:6px"><label>てのかくど</label><span id="handAngleLabel">X 25° Y 0° Z 0°</span></div>
+    <div class="row"><label for="handAngleX">X 前後</label><span id="handAngleXLabel">25°</span></div>
+    <input id="handAngleX" type="range" min="-90" max="90" value="25" step="1" aria-label="手の角度 X 前後">
     <div class="row"><label for="handAngleY">Y 左右</label><span id="handAngleYLabel">0°</span></div>
     <input id="handAngleY" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 Y 左右">
     <div class="row"><label for="handAngleZ">Z ひねり</label><span id="handAngleZLabel">0°</span></div>
     <input id="handAngleZ" type="range" min="-90" max="90" value="0" step="1" aria-label="手の角度 Z ひねり">
+    <div class="row" style="margin-top:6px"><label>どんぐりの位置</label><span id="acornPosLabel">X 0cm Y 0cm Z 0cm</span></div>
+    <div class="row"><label for="acornPosX">X 左右</label><span id="acornPosXLabel">0cm</span></div>
+    <input id="acornPosX" type="range" min="-15" max="15" value="0" step="1" aria-label="どんぐりの位置 X 左右">
+    <div class="row"><label for="acornPosY">Y 上下</label><span id="acornPosYLabel">0cm</span></div>
+    <input id="acornPosY" type="range" min="-15" max="15" value="0" step="1" aria-label="どんぐりの位置 Y 上下">
+    <div class="row"><label for="acornPosZ">Z 前後</label><span id="acornPosZLabel">0cm</span></div>
+    <input id="acornPosZ" type="range" min="-15" max="15" value="0" step="1" aria-label="どんぐりの位置 Z 前後">
     <button id="mosuStyleBtn" type="button">もす: 2Dの姿</button>
     <button id="resetBtn" type="button">しょきか</button>
   </div>
@@ -941,7 +949,8 @@ var updateCodeScenery = (function () {
       b.scale.set(0.007, 0.007, 0.045);
       g.add(b);
       g.position.set(d[0], d[1], d[2]);
-      g.userData = { pl: pl, pr: pr, phase: rr(0, TAU) };
+      g.userData = { pl: pl, pr: pr, phase: rr(0, TAU),
+        cx: d[0], cy: d[1], cz: d[2], prev: g.position.clone(), yaw: 0 };
       add(g);
       butterflies.push(g);
     });
@@ -2650,6 +2659,9 @@ function buildCodeMosu() {
   var eatHandAmt = 0;
   var lastPoke = -9, lastClapAt = -9, clapCount = 0, clapArmed = true;
   var menuOpen = false, menuGroup = null, menuButtons = [], menuHover = null, menuHoverHolder = null;
+  var menuCategory = "root";   // root / osewa / game / shop / settings
+  var menuBack = null, menuHeaderMesh = null;
+  var MENU_CATEGORY_LABELS = { root: "メニュー", osewa: "おせわ", game: "げーむ", shop: "おみせ", settings: "せってい" };
   var menuTouchCooldownUntil = 0;
   var menuHeaderCtx = null, menuHeaderTex = null;
   var pendingSelect = null, pendingPinch = null;
@@ -2721,16 +2733,89 @@ function buildCodeMosu() {
     if (out.length() > 8) out.setLength(8);
     return speed;
   }
+  // どんぐりを持つ位置の調整（cm）。X=左右 Y=上下 Z=前後。せっていで変えられる
+  var acornPosCm = { x: 0, y: 0, z: 0 };
+  var acornPosAxis = "x";
+  try {
+    var savedAcornPos = JSON.parse(localStorage.getItem("mosu-vr-acorn-pos-v1") || "null");
+    if (savedAcornPos) ["x", "y", "z"].forEach(function (ax) {
+      if (isFinite(savedAcornPos[ax])) acornPosCm[ax] = clamp(Math.round(savedAcornPos[ax]), -15, 15);
+    });
+  } catch (e) {}
+  function acornPosText() {
+    return "X " + acornPosCm.x + "cm Y " + acornPosCm.y + "cm Z " + acornPosCm.z + "cm";
+  }
+  function applyAcornPos() {
+    ["x", "y", "z"].forEach(function (ax) {
+      var range = document.getElementById("acornPos" + ax.toUpperCase());
+      var label = document.getElementById("acornPos" + ax.toUpperCase() + "Label");
+      if (range) range.value = acornPosCm[ax];
+      if (label) label.textContent = acornPosCm[ax] + "cm";
+    });
+    var all = document.getElementById("acornPosLabel");
+    if (all) all.textContent = acornPosText();
+    try { localStorage.setItem("mosu-vr-acorn-pos-v1", JSON.stringify(acornPosCm)); } catch (e) {}
+    if (typeof refreshMenuButtons === "function") refreshMenuButtons();
+  }
+  function setAcornPos(axis, cm) {
+    acornPosCm[axis] = clamp(Math.round(cm), -15, 15);
+    applyAcornPos();
+  }
+  ["x", "y", "z"].forEach(function (ax) {
+    var range = document.getElementById("acornPos" + ax.toUpperCase());
+    if (range) range.addEventListener("input", function () { setAcornPos(ax, +range.value); });
+  });
+  // 金のどんぐり: 投げたとき約1%で金になり、もすが拾ってくると100コイン
+  var GOLD_ACORN_CHANCE = 0.01;
+  function setAcornGold(mesh, gold) {
+    mesh.traverse(function (o) {
+      if (!o.isMesh || !o.material || !o.material.color) return;
+      if (o.userData.baseColor === undefined) {
+        o.userData.baseColor = o.material.color.getHex();
+        o.userData.baseEmissive = o.material.emissive ? o.material.emissive.getHex() : 0;
+        o.userData.baseMetal = o.material.metalness || 0;
+        o.userData.baseRough = o.material.roughness == null ? 1 : o.material.roughness;
+      }
+      if (gold) {
+        o.material.color.setHex(0xffc926);
+        if (o.material.emissive) o.material.emissive.setHex(0x8a5a00);
+        o.material.metalness = 0.65;
+        o.material.roughness = 0.25;
+      } else {
+        o.material.color.setHex(o.userData.baseColor);
+        if (o.material.emissive) o.material.emissive.setHex(o.userData.baseEmissive);
+        o.material.metalness = o.userData.baseMetal;
+        o.material.roughness = o.userData.baseRough;
+      }
+    });
+  }
+  function rollGoldAcorn() {
+    var gold = Math.random() < GOLD_ACORN_CHANCE;
+    handAcornState.gold = gold;
+    setAcornGold(handAcorn, gold);
+    if (gold) say(["きんの どんぐりもす！", "ひろってくるもす"]);
+    return gold;
+  }
   // どんぐりを持つ位置: ハンドトラッキングはつまんだ指先（人差し指と親指の間）、
-  // コントローラーは仮想の手の指先寄りで投げやすい位置
+  // コントローラーは仮想の手の指先寄りで投げやすい位置。調整値（cm）を手の向きに沿って足す
+  var acornRightTmp = new THREE.Vector3();
   function acornHoldPos(h, out) {
     if (h.type === "hand" && h.pinchPos && h.pinchPos.lengthSq() > 0.0001) {
-      return out.copy(h.pinchPos);
+      out.copy(h.pinchPos);
+    } else if (h.type === "controller") {
+      out.copy(h.pos).addScaledVector(h.normal, 0.055).addScaledVector(h.rayDir, 0.05);
+    } else {
+      out.copy(h.tipPos).addScaledVector(h.normal, 0.02);
     }
-    if (h.type === "controller") {
-      return out.copy(h.pos).addScaledVector(h.normal, 0.055).addScaledVector(h.rayDir, 0.05);
+    if (acornPosCm.x || acornPosCm.y || acornPosCm.z) {
+      acornRightTmp.crossVectors(h.rayDir, h.normal);
+      if (acornRightTmp.lengthSq() < 0.0001) acornRightTmp.set(1, 0, 0);
+      else acornRightTmp.normalize();
+      out.addScaledVector(acornRightTmp, acornPosCm.x / 100)
+         .addScaledVector(h.normal, acornPosCm.y / 100)
+         .addScaledVector(h.rayDir, acornPosCm.z / 100);
     }
-    return out.copy(h.tipPos).addScaledVector(h.normal, 0.02);
+    return out;
   }
   function spawnExtraAcorn(h) {
     if (h.hasAcorn || h.extraAcorn) return false;
@@ -3026,11 +3111,12 @@ function buildCodeMosu() {
     }
     return null;
   }
-  // 手の角度調整（度）。モコが数字を伝えたらここへ固定する
-  var handAngleDeg = { x: 0, y: 0, z: 0 };
+  // 手の角度調整（度）。モコが「X25°だった」と伝えたので初期値はX25°。
+  // 旧保存値（v1）は使わず一度だけX25°にそろえ、以後はv2に保存して調整を残す
+  var handAngleDeg = { x: 25, y: 0, z: 0 };
   var handAngleAxis = "x";
   try {
-    var savedHandAngle = JSON.parse(localStorage.getItem("mosu-vr-hand-angle-v1") || "null");
+    var savedHandAngle = JSON.parse(localStorage.getItem("mosu-vr-hand-angle-v2") || "null");
     if (savedHandAngle) ["x", "y", "z"].forEach(function (ax) {
       if (isFinite(savedHandAngle[ax])) handAngleDeg[ax] = clamp(Math.round(savedHandAngle[ax]), -90, 90);
     });
@@ -3053,7 +3139,7 @@ function buildCodeMosu() {
     });
     var all = document.getElementById("handAngleLabel");
     if (all) all.textContent = handAngleText();
-    try { localStorage.setItem("mosu-vr-hand-angle-v1", JSON.stringify(handAngleDeg)); } catch (e) {}
+    try { localStorage.setItem("mosu-vr-hand-angle-v2", JSON.stringify(handAngleDeg)); } catch (e) {}
     if (typeof updateMenuHeader === "function") updateMenuHeader();
     if (typeof refreshMenuButtons === "function") refreshMenuButtons();
   }
@@ -3314,6 +3400,8 @@ function buildCodeMosu() {
       return;
     }
     handAcornState.mode = "hand";
+    handAcornState.gold = false;
+    setAcornGold(handAcorn, false);
     handAcornState.holder = h;
     h.hasAcorn = true;
     handAcorn.visible = true;
@@ -3356,6 +3444,7 @@ function buildCodeMosu() {
       say(pick(LINES.throwIt));
       sndThrow();
     }
+    rollGoldAcorn();
     faceToward(handAcorn.position);
   }
   function startFetch() {
@@ -3387,9 +3476,18 @@ function buildCodeMosu() {
             state.carrying = false;
             state.acornT = clockTime - 0.45;
             state.noseUntil = clockTime + 2.4;
-            say(pick(LINES.brought));
-            burstHearts(8);
-            sndAcorn();
+            if (handAcornState.gold) {
+              handAcornState.gold = false;
+              setAcornGold(handAcorn, false);
+              addCoins(100);
+              say(["きんの どんぐりもす！", "100コインもす！"]);
+              burstHearts(14);
+              sndCoin();
+            } else {
+              say(pick(LINES.brought));
+              burstHearts(8);
+              sndAcorn();
+            }
             camera.getWorldPosition(tmpV);
             faceToward(tmpV);
           }
@@ -3443,6 +3541,7 @@ function buildCodeMosu() {
     }
     say(pick(LINES.throwIt));
     sndThrow();
+    if (!useExtra) rollGoldAcorn();
     faceToward(target);
   }
   function doSelect(h) {
@@ -3479,10 +3578,12 @@ function buildCodeMosu() {
   function buildMenu() {
     menuGroup = new THREE.Group();
     var back = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.56, 1.18),
-      new THREE.MeshBasicMaterial({ color: 0x17301f, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(0.72, 1),
+      new THREE.MeshBasicMaterial({ color: 0x17301f, transparent: true, opacity: 0.88, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
     );
     back.position.z = -0.004;
+    back.renderOrder = 998;
+    menuBack = back;
     menuGroup.add(back);
 
     var hc = document.createElement("canvas");
@@ -3491,59 +3592,71 @@ function buildCodeMosu() {
     menuHeaderTex = new THREE.CanvasTexture(hc);
     menuHeaderTex.colorSpace = THREE.SRGBColorSpace;
     var header = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.48, 0.105),
-      new THREE.MeshBasicMaterial({ map: menuHeaderTex, transparent: true, depthWrite: false })
+      new THREE.PlaneGeometry(0.62, 0.105),
+      new THREE.MeshBasicMaterial({ map: menuHeaderTex, transparent: true, depthWrite: false, depthTest: false })
     );
-    header.position.set(0, 0.455, 0.002);
+    header.position.set(0, 0.2, 0.002);
+    header.renderOrder = 999;
+    menuHeaderMesh = header;
     menuGroup.add(header);
 
+    // カテゴリー分け: 1画面のボタンを減らして大きく押しやすくする
+    // [名前, 説明, アクション, カテゴリー]（"*"はカテゴリー内なら常に出る「もどる」）
     var defs = [
-      ["たかさ ＋", "目線を上げる", "heightUp"],
-      ["たかさ −", "目線を下げる", "heightDown"],
-      ["なでる", "きもちいい", "pet"],
-      ["つつく", "つん、とする", "poke"],
-      ["どんぐり", "あげる", "acorn"],
-      ["よぶ", "拍手のかわり", "call"],
-      ["おおきく", "もすを大きく", "sizeUp"],
-      ["ちいさく", "もすを小さく", "sizeDown"],
-      ["つり", "池で釣る", "fish"],
-      ["かごいれ", "どんぐり投げ", "basket"],
-      ["つみき", "高く積む", "blocks"],
-      ["くろしろ", "2倍勝負", "gamble"],
-      ["100コイン", "こまったとき", "relief"],
-      ["おへや", "500コイン", "room"],
-      ["へやによぶ", "へやで過ごす", "roomCall"],
-      ["かべすけ", "壁と屋根を透かす", "wallClear"],
-      ["かんばん", "看板オン・オフ", "sign"],
-      ["すがた", "いま: 2D", "mosuStyle"],
-      ["てかくど軸", "X 前後", "handAxis"],
-      ["てかくど＋", "+5°", "handPlus"],
-      ["てかくど−", "-5°", "handMinus"],
-      ["てんき", "はれ", "weather"],
-      ["ねる", "ほしぞらで ねる", "sleep"],
-      ["かぐ", "えらぶ", "furnSelect"],
-      ["かぐかう", "かう", "furnBuy"],
-      ["かぐおく", "はいちモード", "furnPlace"],
-      ["とじる", "メニューを閉じる", "close"]
+      ["おせわ", "なでる・よぶ", "cat:osewa", "root"],
+      ["げーむ", "つり・かごいれ", "cat:game", "root"],
+      ["おみせ", "かぐ・おへや", "cat:shop", "root"],
+      ["せってい", "てかくど・てんき", "cat:settings", "root"],
+      ["とじる", "メニューを閉じる", "close", "root"],
+      ["なでる", "きもちいい", "pet", "osewa"],
+      ["つつく", "つん、とする", "poke", "osewa"],
+      ["どんぐり", "あげる", "acorn", "osewa"],
+      ["よぶ", "拍手のかわり", "call", "osewa"],
+      ["へやによぶ", "へやで過ごす", "roomCall", "osewa"],
+      ["ねる", "ほしぞらで ねる", "sleep", "osewa"],
+      ["つり", "池で釣る", "fish", "game"],
+      ["かごいれ", "どんぐり投げ", "basket", "game"],
+      ["つみき", "高く積む", "blocks", "game"],
+      ["くろしろ", "2倍勝負", "gamble", "game"],
+      ["おへや", "500コイン", "room", "shop"],
+      ["かぐ", "えらぶ", "furnSelect", "shop"],
+      ["かぐかう", "かう", "furnBuy", "shop"],
+      ["かぐおく", "はいちモード", "furnPlace", "shop"],
+      ["100コイン", "こまったとき", "relief", "shop"],
+      ["たかさ ＋", "目線を上げる", "heightUp", "settings"],
+      ["たかさ −", "目線を下げる", "heightDown", "settings"],
+      ["おおきく", "もすを大きく", "sizeUp", "settings"],
+      ["ちいさく", "もすを小さく", "sizeDown", "settings"],
+      ["すがた", "いま: 2D", "mosuStyle", "settings"],
+      ["かべすけ", "壁と屋根を透かす", "wallClear", "settings"],
+      ["かんばん", "看板オン・オフ", "sign", "settings"],
+      ["てんき", "はれ", "weather", "settings"],
+      ["てかくど軸", "X 前後", "handAxis", "settings"],
+      ["てかくど＋", "+5°", "handPlus", "settings"],
+      ["てかくど−", "-5°", "handMinus", "settings"],
+      ["どんぐり位置軸", "X 左右", "acornAxis", "settings"],
+      ["どんぐり位置＋", "+1cm", "acornPlus", "settings"],
+      ["どんぐり位置−", "-1cm", "acornMinus", "settings"],
+      ["もどる", "カテゴリーへ", "back", "*"]
     ];
     defs.forEach(function (def, idx) {
       var c = document.createElement("canvas");
-      c.width = 280; c.height = 190;
+      c.width = 320; c.height = 170;
       var x = c.getContext("2d");
       var tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       function drawBtn() {
-        x.clearRect(0, 0, 280, 190);
-        x.fillStyle = "#fffdf4";
-        roundedRectPath(x, 5, 5, 270, 180, 34);
+        x.clearRect(0, 0, 320, 170);
+        x.fillStyle = def[3] === "root" ? "#eaf6e2" : "#fffdf4";
+        roundedRectPath(x, 5, 5, 310, 160, 34);
         x.fill();
         x.strokeStyle = "#8a6544"; x.lineWidth = 7;
-        roundedRectPath(x, 5, 5, 270, 180, 34);
+        roundedRectPath(x, 5, 5, 310, 160, 34);
         x.stroke();
         x.fillStyle = "#1d3a26";
         x.textAlign = "center";
-        x.font = "700 52px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
-        x.fillText(def[0], 140, 88);
+        x.font = "700 " + (def[0].length > 6 ? 40 : 52) + "px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
+        x.fillText(def[0], 160, 80);
         x.fillStyle = "#5a7a5f";
         x.font = "700 33px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
         var sub = def[2] === "mosuStyle"
@@ -3568,26 +3681,55 @@ function buildCodeMosu() {
                           ? (typeof furnMenuLabel === "function" ? furnMenuLabel(def[2]) : "かぐ")
                           : def[2] === "furnPlace"
                             ? (typeof furnPlaceMode !== "undefined" && furnPlaceMode ? "いま: おいてる" : "はいちモード")
-                    : def[2] === "sign"
+                    : def[2] === "acornAxis"
+                      ? (acornPosAxis.toUpperCase() + " " + ({ x: "左右", y: "上下", z: "前後" })[acornPosAxis] + " " + acornPosCm[acornPosAxis] + "cm")
+                      : def[2] === "acornPlus" || def[2] === "acornMinus"
+                        ? acornPosText()
+                        : def[2] === "sign"
                   ? (typeof signOn !== "undefined" && signOn ? "いま: 出てる" : "いま: 消えてる")
                   : def[1];
-        x.fillText(sub, 140, 142);
+        x.fillText(sub, 160, 132);
         tex.needsUpdate = true;
       }
       drawBtn();
       var btn = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.152, 0.096),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(0.20, 0.105),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
       );
-      btn.position.set(-0.168 + (idx % 3) * 0.168, 0.36 - Math.floor(idx / 3) * 0.104, 0.004);
+      btn.position.set(0, 0, 0.004);
+      btn.renderOrder = 1000;
       btn.userData.action = def[2];
+      btn.userData.category = def[3];
       btn.userData.redraw = drawBtn;
       menuGroup.add(btn);
       menuButtons.push(btn);
     });
     menuGroup.visible = false;
     scene.add(menuGroup);
+    layoutMenu();
     updateMenuHeader();
+  }
+  // カテゴリーに合わせてボタンだけ並べ直す。背板と見出しも高さに合わせる
+  function layoutMenu() {
+    if (!menuGroup) return;
+    var shown = menuButtons.filter(function (b) {
+      return b.userData.category === menuCategory ||
+        (menuCategory !== "root" && b.userData.category === "*");
+    });
+    var rows = Math.max(1, Math.ceil(shown.length / 3));
+    var totalH = 0.20 + rows * 0.12 + 0.03;
+    var top = totalH / 2;
+    if (menuBack) { menuBack.scale.y = totalH; menuBack.position.y = 0; }
+    if (menuHeaderMesh) menuHeaderMesh.position.y = top - 0.075;
+    menuButtons.forEach(function (b) { b.visible = false; });
+    shown.forEach(function (b, i) {
+      b.visible = true;
+      b.scale.setScalar(1);
+      b.position.set(-0.215 + (i % 3) * 0.215, top - 0.20 - Math.floor(i / 3) * 0.12, 0.004);
+    });
+    menuHover = null;
+    menuHoverHolder = null;
+    menuGroup.updateMatrixWorld(true);
   }
   function refreshMenuButtons() {
     if (typeof menuButtons === "undefined" || !menuButtons) return;
@@ -3606,14 +3748,15 @@ function buildCodeMosu() {
     x.textAlign = "center";
     x.fillStyle = "#f2f8f0";
     x.font = "800 54px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
-    x.fillText("メニュー", 320, 48);
+    x.fillText(MENU_CATEGORY_LABELS[menuCategory] || "メニュー", 320, 48);
     var cm = Math.round(heightOffset * 100);
     x.fillStyle = "#cdeacb";
     x.font = "700 38px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
     x.fillText("たかさ " + (cm > 0 ? "+" + cm : cm) + "cm ・ コイン " +
       (typeof coins === "number" ? coins : 100) + "まい", 320, 96);
-    x.font = "700 32px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
-    x.fillText("てかくど " + (typeof handAngleText === "function" ? handAngleText() : ""), 320, 140);
+    x.font = "700 25px 'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif";
+    x.fillText("て " + (typeof handAngleText === "function" ? handAngleText() : "") +
+      " ・ どんぐり " + (typeof acornPosText === "function" ? acornPosText() : ""), 320, 140);
     menuHeaderTex.needsUpdate = true;
   }
   function placeMenuInFront() {
@@ -3626,15 +3769,20 @@ function buildCodeMosu() {
     cd.y = 0;
     if (cd.lengthSq() < 0.001) cd.set(0, 0, -1);
     cd.normalize();
-    menuGroup.position.copy(cp).addScaledVector(cd, 0.95);
-    menuGroup.position.y = cp.y - 0.22;   // 目線より少し下
-    menuGroup.scale.setScalar(1.3);
+    // 前は9行ぶんの大きな板（高さ約1.5m）を目線より下に置いていたため、
+    // 上下のボタンにレイが届きにくかった。カテゴリー化で板を小さくし、目線近くに置く
+    menuGroup.position.copy(cp).addScaledVector(cd, 0.85);
+    menuGroup.position.y = cp.y - 0.10;   // 目線より少しだけ下
+    menuGroup.scale.setScalar(1.05);
     menuGroup.rotation.set(0, Math.atan2(cd.x, cd.z) + Math.PI, 0);
+    menuGroup.updateMatrixWorld(true);
   }
   function openMenu() {
     if (heldHolder) releaseHolder(heldHolder);
     pendingSelect = null;
     pendingPinch = null;
+    menuCategory = "root";
+    layoutMenu();
     placeMenuInFront();
     menuGroup.visible = true;
     menuOpen = true;
@@ -3657,6 +3805,31 @@ function buildCodeMosu() {
   }
   function activateMenu(action) {
     sndMenu();
+    if (action.indexOf("cat:") === 0) {
+      menuCategory = action.slice(4);
+      layoutMenu();
+      refreshMenuButtons(); updateMenuHeader();
+      say([MENU_CATEGORY_LABELS[menuCategory] + "もす"]);
+      return;
+    }
+    if (action === "back") {
+      menuCategory = "root";
+      layoutMenu();
+      refreshMenuButtons(); updateMenuHeader();
+      return;
+    }
+    if (action === "acornAxis") {
+      acornPosAxis = acornPosAxis === "x" ? "y" : (acornPosAxis === "y" ? "z" : "x");
+      refreshMenuButtons(); updateMenuHeader();
+      say(["どんぐり " + acornPosAxis.toUpperCase() + " " + acornPosCm[acornPosAxis] + "cmもす"]);
+      return;
+    }
+    if (action === "acornPlus" || action === "acornMinus") {
+      setAcornPos(acornPosAxis, acornPosCm[acornPosAxis] + (action === "acornPlus" ? 1 : -1));
+      refreshMenuButtons(); updateMenuHeader();
+      say(["どんぐり " + acornPosText() + "もす"]);
+      return;
+    }
     if (action === "heightUp") setHeight(heightOffset * 100 + 10, true);
     else if (action === "heightDown") setHeight(heightOffset * 100 - 10, true);
     else if (action === "sizeUp" || action === "sizeDown") {
@@ -3729,6 +3902,7 @@ function buildCodeMosu() {
   function menuButtonFromRay(h) {
     // レイとメニュー面の交点を自前で求める（面の裏表・傾きに左右されない）
     if (!menuGroup) return null;
+    menuGroup.updateMatrixWorld(true);
     var o = menuGroup.worldToLocal(h.rayOrigin.clone());
     var d = h.rayDir.clone().transformDirection(
       new THREE.Matrix4().copy(menuGroup.matrixWorld).invert());
@@ -3738,7 +3912,7 @@ function buildCodeMosu() {
     var px = o.x + d.x * t, py = o.y + d.y * t;
     var hit = null;
     menuButtons.forEach(function (b) {
-      if (Math.abs(px - b.position.x) < 0.084 && Math.abs(py - b.position.y) < 0.058) hit = b;
+      if (b.visible && Math.abs(px - b.position.x) < 0.107 && Math.abs(py - b.position.y) < 0.06) hit = b;
     });
     return hit;
   }
@@ -3778,8 +3952,8 @@ function buildCodeMosu() {
       var hit = null;
       if (Math.abs(tmpV.z) < 0.04) {
         menuButtons.forEach(function (b) {
-          if (Math.abs(tmpV.x - b.position.x) < 0.082 &&
-              Math.abs(tmpV.y - b.position.y) < 0.055) hit = b;
+          if (b.visible && Math.abs(tmpV.x - b.position.x) < 0.105 &&
+              Math.abs(tmpV.y - b.position.y) < 0.058) hit = b;
         });
       }
       if (!hit) { h.menuTouchArmed = true; return; }   // 一度離すまで再発火しない
@@ -5708,6 +5882,39 @@ buildPond();
     snowman.visible = false;
     scene.add(snowman);
   })();
+  // 雪の日の地面: 地形に沿った白い雪の層（雪が積もって見えるように）
+  var snowGround = (function () {
+    var RINGS = 26, SEG = 72, R = 20;
+    var pos = [], col = [], idx = [];
+    var white = new THREE.Color(0xf4f9fc), shadeC = new THREE.Color(0xd9e6f2);
+    for (var i = 0; i <= RINGS; i++) {
+      var rad = R * Math.pow(i / RINGS, 1.6);
+      for (var j = 0; j <= SEG; j++) {
+        var a = j / SEG * Math.PI * 2, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+        pos.push(x, groundHeight(x, z) + 0.018, z);
+        var n = 0.5 + 0.5 * Math.sin(x * 1.7 + Math.sin(z * 1.3) * 2) * Math.cos(z * 1.5 - x * 0.6);
+        var c = white.clone().lerp(shadeC, n * 0.55);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (var m = 0; m < RINGS; m++) {
+      for (var n2 = 0; n2 < SEG; n2++) {
+        var p0 = m * (SEG + 1) + n2, q0 = p0 + SEG + 1;
+        idx.push(p0, p0 + 1, q0, p0 + 1, q0 + 1, q0);
+      }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    var mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({
+      vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }));
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  })();
   function applyWeatherVisuals() {
     var show = !mosuSleeping && state.mode !== "ar";
     rainPts.visible = show && weather === "rain";
@@ -5716,6 +5923,7 @@ buildPond();
     cloudMat.color.setHex(weather === "snow" ? 0xcdd8e0 : 0x8fa3b0);
     puddleGroup.visible = show && weather === "rain";
     snowman.visible = show && weather === "snow";
+    snowGround.visible = show && weather === "snow";
     leafUmbrella.visible = weather === "rain" && !mosuSleeping;
     if (typeof butterflies !== "undefined") {
       butterflies.forEach(function (b) { b.visible = weather === "sunny"; });
@@ -6060,6 +6268,7 @@ buildPond();
 
   buildMenu();
   applyHandAngle();
+  applyAcornPos();
   refreshCoins();
 
   /* ----- 移動（左スティック歩行・右スティック滑らか回転） ----- */
@@ -6428,6 +6637,7 @@ buildPond();
       var res2 = stepAcorn(handAcorn, st.vel, dt);
       if (res2 === "pond") {
         st.mode = "none"; st.holder = null; handAcorn.visible = false;
+        if (st.gold) { st.gold = false; setAcornGold(handAcorn, false); }
         say(["いけに おちちゃったもす"]);
       } else if (res2 === "ground") {
         st.mode = "ground";
@@ -6729,11 +6939,22 @@ buildPond();
         var p = b.userData.phase;
         var bt = t * (reduced ? 0.45 : 0.8) + p;
         b.position.set(
-          Math.sin(bt * 0.7) * 1.5,
-          0.55 + Math.sin(bt * 1.7) * 0.22,
-          -1.7 + Math.cos(bt * 0.53) * 1.1
+          b.userData.cx + Math.sin(bt * 0.7) * 0.85,
+          b.userData.cy + Math.sin(bt * 1.7) * 0.22,
+          b.userData.cz + Math.cos(bt * 0.53) * 0.65
         );
-        b.rotation.y = Math.cos(bt * 0.7) * 0.9;
+        // 進む向きへ正面（体の前=-Z）を向ける。前は横向きのまま飛んでいた
+        var vx = b.position.x - b.userData.prev.x;
+        var vz = b.position.z - b.userData.prev.z;
+        if (vx * vx + vz * vz > 1e-10) {
+          var targetYaw = Math.atan2(-vx, -vz);
+          var dyaw = targetYaw - b.userData.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          b.userData.yaw += dyaw * Math.min(1, dt * 6);
+          b.rotation.y = b.userData.yaw;
+        }
+        b.userData.prev.copy(b.position);
         var flap = Math.sin(t * (reduced ? 7 : 15) + p) * 0.95;
         b.userData.pl.rotation.z = flap;
         b.userData.pr.rotation.z = -flap;
